@@ -98,6 +98,13 @@ export function createApp({
     };
     v1.post('/portal/login', rateLimit({ ...login, key: orderKey }));
     v1.post('/portal/login', rateLimit({ windowMs: login.windowMs, max: login.maxPerIp }));
+    // Login QR: percobaan 4 digit dibatasi per token (bukan per IP) agar tidak bisa dilewati ganti IP.
+    const qrTokenKey = (req: Request): string => {
+      const body = req.body as { token?: unknown } | undefined;
+      return `qr|${typeof body?.token === 'string' ? body.token.trim() : ''}`;
+    };
+    v1.post('/portal/login-qr', rateLimit({ ...login, key: qrTokenKey }));
+    v1.post('/portal/login-qr', rateLimit({ windowMs: login.windowMs, max: login.maxPerIp }));
     v1.post('/auth/refresh', rateLimit(refresh));
     v1.post('/auth/password-reset/request', rateLimit(reset));
     v1.post('/auth/password-reset/confirm', rateLimit(reset));

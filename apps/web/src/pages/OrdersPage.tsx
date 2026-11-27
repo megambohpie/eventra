@@ -82,6 +82,7 @@ export function OrdersPage() {
               <tr>
                 <th>{t('orders.number')}</th>
                 <th>{t('orders.customer')}</th>
+                <th>{t('orders.customerPhone')}</th>
                 <th>{t('orders.period')}</th>
                 <th>{t('orders.eventLocation')}</th>
                 <th>{t('orders.subtotal')}</th>
@@ -94,6 +95,7 @@ export function OrdersPage() {
                 <tr key={order.id} className="ev-table__row">
                   <td>{order.number}</td>
                   <td>{order.customerName}</td>
+                  <td>{order.customerPhone ?? '-'}</td>
                   <td>
                     {formatDate(order.startDate)}
                     {order.endDate !== order.startDate && ` – ${formatDate(order.endDate)}`}
@@ -112,7 +114,7 @@ export function OrdersPage() {
               ))}
               {data?.items.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="ev-table__empty">
+                  <td colSpan={8} className="ev-table__empty">
                     {t('common.empty')}
                   </td>
                 </tr>

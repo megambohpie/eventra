@@ -56,6 +56,9 @@ export const listInvoices = async (c: AxiosInstance, params: InvoiceListQuery = 
   (await c.get<Envelope<Page<InvoiceSummaryDto>>>('/invoices', { params })).data.data;
 export const getInvoice = async (c: AxiosInstance, id: string) =>
   (await c.get<Envelope<InvoiceDto>>(`/invoices/${id}`)).data.data;
+/** PDF gabungan: invoice, riwayat pembayaran, dan sisa tagihan. */
+export const getInvoicePdf = async (c: AxiosInstance, id: string): Promise<Blob> =>
+  (await c.get<Blob>(`/invoices/${id}/pdf`, { responseType: 'blob' })).data;
 export const createInvoice = async (c: AxiosInstance, input: InvoiceCreateInput) =>
   (await c.post<Envelope<InvoiceDto>>('/invoices', input)).data.data;
 export const voidInvoice = async (c: AxiosInstance, id: string, input: InvoiceVoidInput) =>

@@ -11,8 +11,6 @@ import {
 import { api } from '@/api';
 import { useAuth } from '@/auth/AuthProvider';
 import { InvoiceStateBadge } from '@/components/finance/badges';
-import { DpPolicy } from '@/components/finance/DpPolicy';
-import { LateFeePolicy } from '@/components/finance/LateFeePolicy';
 import { InvoiceCreateModal, PaymentModal } from '@/components/finance/InvoiceModals';
 import { Button } from '@/components/ui/Button';
 import { Loading } from '@/components/ui/Loading';
@@ -72,8 +70,6 @@ export function InvoicesPage() {
               </option>
             ))}
           </select>
-          <DpPolicy />
-          <LateFeePolicy />
           {canWrite && (
             <Button size="sm" variant="primary" icon={mdiPlus} onClick={() => setCreating(true)}>
               {t('finance.newInvoice')}

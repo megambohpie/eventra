@@ -54,10 +54,10 @@ function send(app: Express, r: RouteDef, token?: string): Promise<request.Respon
 /** Rute publik (login, refresh, reset); selain itu wajib autentikasi. */
 const PUBLIC_FILE = 'auth.ts';
 const PROTECTED_IN_AUTH = new Set(['/me']);
-// Login pelanggan (portal) publik; rute portal lain wajib token.
+// Login pelanggan (portal: no HP + no pesanan, atau QR surat jalan) publik; rute portal lain wajib token.
 const isPublic = (r: RouteDef) =>
   (r.file === PUBLIC_FILE && !PROTECTED_IN_AUTH.has(r.path)) ||
-  (r.file === 'portal.ts' && r.path === '/portal/login');
+  (r.file === 'portal.ts' && (r.path === '/portal/login' || r.path === '/portal/login-qr'));
 
 describe('Fase 08 — keamanan akses', () => {
   beforeEach(resetDb);
@@ -178,6 +178,19 @@ describe('Fase 08 — batas laju', () => {
     // Variasi huruf besar/kecil tidak menghindari batas.
     expect((await login('A@Test.Local')).status).toBe(429);
     expect((await login('b@test.local', PASSWORD)).status).toBe(200);
+  });
+
+  it('login QR dibatasi per token (bukan per IP): tebakan 4 digit tidak bisa dilanjutkan', async () => {
+    const { app } = createTestApp(undefined, { rateLimits: limits });
+    const attempt = (token: string, phoneLast4: string) =>
+      request(app).post(`${V1}/portal/login-qr`).send({ token, phoneLast4 });
+    const token = 'a'.repeat(40);
+    for (let i = 0; i < 3; i += 1) expect((await attempt(token, '0000')).status).toBe(401);
+    const blocked = await attempt(token, '1111');
+    expect(blocked.status).toBe(429);
+    expect(errorCode(blocked)).toBe('RATE_LIMITED');
+    // Token lain tidak terdampak.
+    expect((await attempt('b'.repeat(40), '0000')).status).toBe(401);
   });
 
   it('refresh dan permintaan reset password dibatasi', async () => {

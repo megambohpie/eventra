@@ -3,6 +3,7 @@ import type {
   PortalDocumentSignInput,
   PortalLoginInput,
   PortalOrderDto,
+  PortalQrLoginInput,
   PortalSession,
 } from '@eventra/shared';
 
@@ -14,6 +15,13 @@ export const portalLogin = async (
   input: PortalLoginInput,
 ): Promise<PortalSession> =>
   (await c.post<Envelope<PortalSession>>('/portal/login', input)).data.data;
+
+/** Login otomatis pelanggan dari QR surat jalan keluar. */
+export const portalLoginByQr = async (
+  c: AxiosInstance,
+  input: PortalQrLoginInput,
+): Promise<PortalSession> =>
+  (await c.post<Envelope<PortalSession>>('/portal/login-qr', input)).data.data;
 
 export const getPortalOrder = async (c: AxiosInstance): Promise<PortalOrderDto> =>
   (await c.get<Envelope<PortalOrderDto>>('/portal/order')).data.data;

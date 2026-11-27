@@ -877,6 +877,9 @@
   .ev-tabs__count[data-done='true'] {
     @apply bg-success/30;
   }
+  .ev-scansummary__row[data-done='true'] {
+    @apply bg-success/10;
+  }
   .ev-checklist {
     @apply mb-4 rounded-box border border-base-300;
   }
@@ -937,6 +940,21 @@
   /* ---------- Insiden, servis, penggantian, notifikasi ---------- */
   .ev-form {
     @apply grid gap-2;
+  }
+  .ev-settings__form {
+    @apply max-w-3xl gap-4 pt-2;
+  }
+  .ev-settings__section {
+    @apply grid gap-4 rounded-2xl border border-base-300/60 bg-base-200/30 p-4 sm:p-5 md:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] md:gap-6;
+  }
+  .ev-settings__head {
+    @apply grid content-start gap-1;
+  }
+  .ev-settings__fields {
+    @apply grid content-start gap-3;
+  }
+  .ev-settings__actions {
+    @apply flex justify-end;
   }
   .ev-photo-field {
     @apply flex flex-wrap items-center gap-3;

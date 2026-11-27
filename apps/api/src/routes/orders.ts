@@ -45,6 +45,7 @@ import {
 } from '../orders/availability';
 import { cancelPickList, lockOrderPickLists } from '../warehouse/service';
 import { issueInvoiceForOrder, voidInvoicesForOrder } from '../finance/service';
+import { createPickListForOrder } from '../warehouse/service';
 import {
   claimTransition,
   computeTotals,
@@ -173,7 +174,7 @@ export function ordersRouter(db: PrismaClient): Router {
     const [rows, total] = await Promise.all([
       db.order.findMany({
         where,
-        include: { customer: { select: { name: true } } },
+        include: { customer: { select: { name: true, phone: true } } },
         orderBy: [{ startDate: 'desc' }, { createdAt: 'desc' }],
         skip: (q.page - 1) * q.pageSize,
         take: q.pageSize,
@@ -475,6 +476,8 @@ export function ordersRouter(db: PrismaClient): Router {
       // Pesanan disetujui → invoice terbit otomatis (nilai dari snapshot pesanan terbaru).
       const fresh = await tx.order.findUniqueOrThrow({ where: { id } });
       await issueInvoiceForOrder(tx, fresh, currentUser(req).id);
+      // Pesanan disetujui → langsung masuk gudang: pick list dibuat otomatis (tanpa langkah manual).
+      await createPickListForOrder(tx, req, id, currentUser(req).id);
       await writeAudit(tx, req, {
         action: 'order.confirm',
         entity: 'order',

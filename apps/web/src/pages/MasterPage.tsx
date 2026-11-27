@@ -16,7 +16,7 @@ import { useAuth } from '@/auth/AuthProvider';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
 import { Loading } from '@/components/ui/Loading';
-import { PageCard, PageHeader } from '@/components/ui/PageCard';
+import { PageCard } from '@/components/ui/PageCard';
 import { useResource } from '@/hooks/useResource';
 import { notify } from '@/lib/notifications';
 
@@ -225,17 +225,14 @@ function Locations({ canWrite }: { canWrite: boolean }) {
   );
 }
 
-export function MasterPage() {
-  const { t } = useTranslation();
+/** Kategori dan lokasi; ditampilkan sebagai tab "Data master" pada halaman Pengaturan. */
+export function MasterSettings() {
   const { can } = useAuth();
   const canWrite = can('master.write');
   return (
-    <div className="ev-master">
-      <PageHeader title={t('master.title')} />
-      <div className="ev-master__grid">
-        <Categories canWrite={canWrite} />
-        <Locations canWrite={canWrite} />
-      </div>
+    <div className="ev-master__grid">
+      <Categories canWrite={canWrite} />
+      <Locations canWrite={canWrite} />
     </div>
   );
 }

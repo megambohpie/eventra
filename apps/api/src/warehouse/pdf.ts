@@ -112,7 +112,7 @@ export async function buildHandoverPdf(input: HandoverPdfInput): Promise<Buffer>
       .font('Helvetica')
       .fontSize(7)
       .fillColor('#000000')
-      .text('Scan untuk lapor kerusakan', x - 8, MARGIN + size + 2, {
+      .text('Scan: masuk & lapor kerusakan', x - 8, MARGIN + size + 2, {
         width: size + 16,
         align: 'center',
       });
@@ -124,6 +124,9 @@ export async function buildHandoverPdf(input: HandoverPdfInput): Promise<Buffer>
   const info: [string, string][] = [
     ['No. pesanan', payload.orderNumber],
     ['Pelanggan', payload.customerName],
+    ...(payload.customerPhone
+      ? [['No. HP pelanggan', payload.customerPhone] as [string, string]]
+      : []),
     ['Lokasi acara', payload.eventLocation],
     ['Periode sewa', `${fmtDate(payload.startDate)} – ${fmtDate(payload.endDate)}`],
     ['Pick list', payload.pickListNumber],

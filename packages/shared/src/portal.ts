@@ -32,6 +32,22 @@ export const portalLoginSchema = z.object({
 });
 export type PortalLoginInput = z.infer<typeof portalLoginSchema>;
 
+/** Login pelanggan dengan token QR yang tercetak di surat jalan keluar (satu dokumen = satu pesanan). */
+export const portalQrLoginSchema = z.object({
+  token: z
+    .string()
+    .trim()
+    .min(16, 'QR tidak valid')
+    .max(128, 'QR tidak valid')
+    .regex(/^[A-Za-z0-9_-]+$/, 'QR tidak valid'),
+  /** Verifikasi pemegang surat jalan: 4 digit terakhir nomor HP pemesan (dari data pelanggan). */
+  phoneLast4: z
+    .string()
+    .trim()
+    .regex(/^\d{4}$/, 'Isi 4 digit terakhir nomor HP'),
+});
+export type PortalQrLoginInput = z.infer<typeof portalQrLoginSchema>;
+
 /**
  * Tanda tangan pelanggan (peran penerima/pengembali) pada dokumen pesanannya. Tanpa `picId`,
  * penanda tangan adalah pemesan itu sendiri (nama dari data pelanggan).

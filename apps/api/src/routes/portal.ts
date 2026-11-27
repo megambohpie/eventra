@@ -8,6 +8,7 @@ import {
   normalizePhone,
   portalDocumentSignSchema,
   portalLoginSchema,
+  portalQrLoginSchema,
   type PortalOrderDto,
   type PortalSession,
 } from '@eventra/shared';
@@ -40,6 +41,17 @@ export async function ensurePortalUser(db: PrismaClient): Promise<string> {
     }));
   return user.id;
 }
+
+/**
+ * QR surat jalan hanya berlaku selama pesanan berjalan. Pesanan yang sudah selesai/batal tidak lagi
+ * dapat dibuka dengan QR (tetap bisa lewat nomor HP + nomor pesanan).
+ */
+const QR_LOGIN_ORDER_STATUSES: readonly string[] = [
+  'CONFIRMED',
+  'SCHEDULED',
+  'IN_PROGRESS',
+  'ISSUE',
+];
 
 const denied = () =>
   new HttpError(401, 'INVALID_PORTAL_CREDENTIALS', 'Nomor HP atau nomor pesanan tidak cocok');
@@ -79,6 +91,78 @@ export function portalPublicRouter(db: PrismaClient, jwtSecret: string): Router 
       action: 'portal.login',
       entity: 'order',
       entityId: order.id,
+      actorId: userId,
+    });
+    res.json({ data: session });
+  });
+
+  /**
+   * Login dari QR surat jalan keluar. Token QR acak (tidak berisi data) milik satu dokumen; siapa pun
+   * yang memegang surat jalan fisik itu mendapat akses portal untuk pesanan dokumen tersebut saja.
+   */
+  router.post('/portal/login-qr', async (req, res) => {
+    const { token, phoneLast4 } = portalQrLoginSchema.parse(req.body);
+    const doc = await db.handoverDocument.findUnique({
+      where: { reportToken: token },
+      select: {
+        type: true,
+        order: {
+          select: {
+            id: true,
+            number: true,
+            status: true,
+            customer: { select: { name: true, phone: true } },
+          },
+        },
+      },
+    });
+    if (!doc || doc.type !== 'OUT') {
+      await writeAudit(db, req, { action: 'portal.login_qr_failed', entity: 'order' });
+      throw new HttpError(401, 'INVALID_PORTAL_CREDENTIALS', 'QR tidak dikenali');
+    }
+    if (!QR_LOGIN_ORDER_STATUSES.includes(doc.order.status)) {
+      await writeAudit(db, req, {
+        action: 'portal.login_qr_failed',
+        entity: 'order',
+        entityId: doc.order.id,
+        after: { reason: 'order_not_running' },
+      });
+      throw new HttpError(
+        410,
+        'PORTAL_QR_EXPIRED',
+        'QR sudah tidak berlaku karena pesanan tidak sedang berjalan',
+      );
+    }
+    // Pemegang surat jalan harus tahu 4 digit terakhir nomor HP pemesan; tanpa nomor tersimpan ditolak.
+    const stored = doc.order.customer.phone ? normalizePhone(doc.order.customer.phone) : null;
+    if (!stored || stored.slice(-4) !== phoneLast4) {
+      await writeAudit(db, req, {
+        action: 'portal.login_qr_failed',
+        entity: 'order',
+        entityId: doc.order.id,
+        after: { reason: 'phone_mismatch' },
+      });
+      throw new HttpError(
+        401,
+        'INVALID_PORTAL_CREDENTIALS',
+        '4 digit terakhir nomor HP tidak cocok',
+      );
+    }
+    const userId = await ensurePortalUser(db);
+    const session: PortalSession = {
+      accessToken: signAccessToken(
+        jwtSecret,
+        { sub: userId, role: 'CUSTOMER', ord: doc.order.id },
+        PORTAL_TTL_SECONDS,
+      ),
+      orderNumber: doc.order.number,
+      customerName: doc.order.customer.name,
+      expiresAt: new Date(Date.now() + PORTAL_TTL_SECONDS * 1000).toISOString(),
+    };
+    await writeAudit(db, req, {
+      action: 'portal.login_qr',
+      entity: 'order',
+      entityId: doc.order.id,
       actorId: userId,
     });
     res.json({ data: session });

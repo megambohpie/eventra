@@ -1,12 +1,17 @@
 import { useState, type FormEvent } from 'react';
-import { Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { mdiQrcodeScan } from '@mdi/js';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { portalLogin } from '@eventra/api-client';
 import { loginSchema, portalLoginSchema } from '@eventra/shared';
 import { api } from '@/api';
 import { useAuth } from '@/auth/AuthProvider';
 import { Button } from '@/components/Button';
+import { QrLoginForm } from '@/components/QrLoginForm';
+import { Scanner } from '@/components/Scanner';
 import { Field, Muted } from '@/components/ui';
+import { DEMO_PASSWORD } from '@/lib/demoAccounts';
 import { errorMessage } from '@/lib/errors';
+import { parseDeliveryNoteToken } from '@/lib/qr';
 import { setPortal } from '@/lib/session';
 
 type Mode = 'customer' | 'staff';
@@ -23,6 +28,8 @@ export function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [scanning, setScanning] = useState(false);
+  const [qrToken, setQrToken] = useState<string | null>(null);
 
   if (status === 'authenticated') {
     return <Navigate to={from ? `${from.pathname}${from.search ?? ''}` : '/'} replace />;
@@ -36,6 +43,13 @@ export function LoginPage() {
     }
     setPortal(await portalLogin(api, parsed.data));
     void navigate('/p', { replace: true });
+  };
+
+  /** QR surat jalan terbaca: simpan token, lalu minta 4 digit terakhir nomor HP (verifikasi). */
+  const scanDeliveryNote = async (value: { qrToken?: string }): Promise<string> => {
+    if (!value.qrToken) throw new Error('QR tidak valid.');
+    setQrToken(value.qrToken);
+    return 'QR terbaca';
   };
 
   const submitStaff = async () => {
@@ -63,6 +77,20 @@ export function LoginPage() {
     setError(null);
     setMode(mode === 'customer' ? 'staff' : 'customer');
   };
+
+  if (qrToken) {
+    return (
+      <div className="ev-login">
+        <div className="card ev-card ev-login__card">
+          <div className="card-body ev-card__body">
+            <img className="ev-login__logo" src="/eventra-icon.svg" alt="Eventra" />
+            <h1 className="ev-screen__title">Verifikasi pemesan</h1>
+            <QrLoginForm token={qrToken} onCancel={() => setQrToken(null)} />
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="ev-login">
@@ -125,12 +153,35 @@ export function LoginPage() {
           <Button type="submit" className="ev-btn--block" loading={false}>
             {mode === 'customer' ? 'Lihat pesanan' : 'Masuk'}
           </Button>
+          {mode === 'customer' && (
+            <Button
+              variant="secondary"
+              className="ev-btn--block"
+              icon={mdiQrcodeScan}
+              onClick={() => setScanning(true)}
+            >
+              Scan QR surat jalan
+            </Button>
+          )}
           <div className="divider ev-login__divider" />
           <Button variant="outline" className="ev-btn--block" onClick={switchMode}>
             {mode === 'customer' ? 'Masuk sebagai staf' : 'Saya pelanggan'}
           </Button>
+          {DEMO_PASSWORD && (
+            <Link to="/demo-accounts" className="btn btn-ghost btn-sm ev-btn--block">
+              Akun contoh
+            </Link>
+          )}
         </div>
       </form>
+      <Scanner
+        open={scanning}
+        title="Scan QR surat jalan"
+        parseToken={parseDeliveryNoteToken}
+        onScan={scanDeliveryNote}
+        onClose={() => setScanning(false)}
+        closeOnSuccess
+      />
       <Muted>Sistem ini dibuat oleh PT Trijaya Digital Koneksindo.</Muted>
     </div>
   );

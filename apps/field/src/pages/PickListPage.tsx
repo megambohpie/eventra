@@ -23,6 +23,8 @@ import { Badge } from '@/components/Badge';
 import { Button } from '@/components/Button';
 import { PhotoSlot } from '@/components/PhotoSlot';
 import { Scanner, type ScanValue } from '@/components/Scanner';
+import { ScanSummary } from '@/components/ScanSummary';
+import { VerifyChecklist } from '@/components/VerifyChecklist';
 import {
   Card,
   Choice,
@@ -70,6 +72,9 @@ export function PickListPage() {
   const canScan = can('warehouse.write');
   const manualOk = can('scan.manual');
   const outbound = list.status === 'OPEN';
+  // Tombol mengikuti progres: aset sudah penuh → tak perlu pilih lagi; belum ada aset → tak ada yang diverifikasi.
+  const allPicked = list.required > 0 && list.picked >= list.required;
+  const nothingPicked = list.picked === 0;
   const returning = list.status === 'DISPATCHED' || list.status === 'RETURN_ISSUE';
 
   const onScan = async (value: ScanValue): Promise<string> => {
@@ -159,14 +164,29 @@ export function PickListPage() {
       {canScan && outbound && (
         <Section title="Persiapan keluar">
           <Muted>
-            Pilih aset dengan scan QR (atau kode manual), lalu verifikasi dengan scan QR.
+            {allPicked
+              ? 'Semua aset sudah dipilih. Lanjutkan dengan verifikasi akhir (scan QR).'
+              : nothingPicked
+                ? 'Pilih aset dengan scan QR (atau kode manual). Verifikasi akhir tersedia setelah ada aset yang dipilih.'
+                : 'Pilih aset dengan scan QR (atau kode manual), lalu verifikasi dengan scan QR.'}
           </Muted>
-          <Button className="ev-btn--block" onClick={() => setMode('PICK')}>
-            Scan pilih aset
-          </Button>
-          <Button variant="ghost" className="ev-btn--block" onClick={() => setMode('VERIFY')}>
-            Scan verifikasi akhir
-          </Button>
+          {!allPicked && (
+            <Button className="ev-btn--block" onClick={() => setMode('PICK')}>
+              Scan pilih aset
+            </Button>
+          )}
+          {!nothingPicked && (
+            <VerifyChecklist list={list} manualAllowed={manualOk} onChanged={setData} />
+          )}
+          {!nothingPicked && (
+            <Button
+              variant={allPicked ? undefined : 'ghost'}
+              className="ev-btn--block"
+              onClick={() => setMode('VERIFY')}
+            >
+              Scan verifikasi akhir
+            </Button>
+          )}
         </Section>
       )}
 
@@ -294,6 +314,11 @@ export function PickListPage() {
               : 'Pilih aset'
         }
         allowManual={mode === 'PICK' || manualOk}
+        summary={
+          mode === 'PICK' || mode === 'VERIFY' ? (
+            <ScanSummary lines={list.lines} field={mode === 'PICK' ? 'picked' : 'verified'} />
+          ) : undefined
+        }
         onScan={onScan}
         onClose={() => setMode(null)}
       />

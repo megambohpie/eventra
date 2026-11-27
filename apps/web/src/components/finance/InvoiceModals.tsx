@@ -180,9 +180,9 @@ export function PaymentModal({
   const [reference, setReference] = useState('');
   const [note, setNote] = useState('');
   const [paidAt, setPaidAt] = useState('');
-  // Batas waktu lokal "sekarang" untuk input datetime-local (pembayaran tidak boleh di masa depan).
+  // Batas tanggal lokal "hari ini" (pembayaran tidak boleh di masa depan).
   const [maxPaidAt] = useState(() =>
-    new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 16),
+    new Date(Date.now() - new Date().getTimezoneOffset() * 60_000).toISOString().slice(0, 10),
   );
   const [saving, setSaving] = useState(false);
 
@@ -201,7 +201,7 @@ export function PaymentModal({
         amount: purpose === 'FULL' ? undefined : Number(amount),
         reference,
         note,
-        paidAt: paidAt ? new Date(paidAt).toISOString() : undefined,
+        paidAt: paidAt || undefined,
       });
       notify('success', t('finance.paymentRecorded'));
       onChanged();
@@ -271,7 +271,7 @@ export function PaymentModal({
         </FormField>
         <FormField label={t('finance.paidAt')}>
           <input
-            type="datetime-local"
+            type="date"
             className="input ev-control"
             value={paidAt}
             max={maxPaidAt}

@@ -4,10 +4,12 @@ import { usePortal } from './auth/portal';
 import { Layout } from './components/Layout';
 import { Loading, Muted } from './components/ui';
 import { AccountPage } from './pages/AccountPage';
+import { DemoAccountsPage } from './pages/DemoAccountsPage';
 import { DocumentPage } from './pages/DocumentPage';
 import { HomePage } from './pages/HomePage';
 import { IncidentDetailPage } from './pages/IncidentDetailPage';
-import { DeliveryNoteReportPage, IncidentNewPage } from './pages/IncidentNewPage';
+import { IncidentNewPage } from './pages/IncidentNewPage';
+import { QrEntryPage } from './pages/QrEntryPage';
 import { IncidentsPage } from './pages/IncidentsPage';
 import { LoginPage } from './pages/LoginPage';
 import { PortalHomePage } from './pages/PortalHomePage';
@@ -49,6 +51,8 @@ export function App() {
     <Routes>
       <Route element={<Layout />}>
         <Route path="login" element={<LoginPage />} />
+        <Route path="demo-accounts" element={<DemoAccountsPage />} />
+        <Route path="r/:token" element={<QrEntryPage />} />
         <Route path="p" element={<RequirePortal />}>
           <Route index element={<PortalHomePage />} />
           <Route path="report" element={<PortalReportPage />} />
@@ -69,7 +73,6 @@ export function App() {
           </Route>
           <Route element={<RequireCapability capability="incident.report" />}>
             <Route path="incidents/new" element={<IncidentNewPage />} />
-            <Route path="r/:token" element={<DeliveryNoteReportPage />} />
           </Route>
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />

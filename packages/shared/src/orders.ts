@@ -341,6 +341,7 @@ export interface OrderSummaryDto {
   status: OrderStatus;
   customerId: string;
   customerName: string;
+  customerPhone: string | null;
   startDate: string;
   endDate: string;
   days: number;

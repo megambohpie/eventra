@@ -7,7 +7,7 @@ import {
   mdiCube,
   mdiHome,
   mdiLogout,
-  mdiMapMarker,
+  mdiCog,
   mdiPackageDown,
   mdiPackageVariantClosed,
   mdiQrcode,
@@ -34,7 +34,14 @@ import { NotificationHost } from './ui/NotificationHost';
 export const FOOTER_TEXT = 'Sistem ini dibuat oleh PT Trijaya Digital Koneksindo.';
 
 // Semua menu hanya tampil setelah login; `capability` menyaring lebih lanjut per peran.
-const NAV_ITEMS: { to: string; labelKey: string; icon: string; capability?: Capability }[] = [
+const NAV_ITEMS: {
+  to: string;
+  labelKey: string;
+  icon: string;
+  capability?: Capability;
+  /** Tampil bila peran punya salah satu hak ini (untuk menu gabungan seperti Pengaturan). */
+  anyOf?: Capability[];
+}[] = [
   { to: '/', labelKey: 'nav.home', icon: mdiHome },
   {
     to: '/customers',
@@ -88,7 +95,12 @@ const NAV_ITEMS: { to: string; labelKey: string; icon: string; capability?: Capa
     capability: 'finance.read',
   },
   { to: '/finance', labelKey: 'nav.finance', icon: mdiCashMultiple, capability: 'finance.read' },
-  { to: '/master', labelKey: 'nav.master', icon: mdiMapMarker, capability: 'master.read' },
+  {
+    to: '/settings',
+    labelKey: 'nav.settings',
+    icon: mdiCog,
+    anyOf: ['finance.policy', 'master.read'],
+  },
 ];
 
 /**
@@ -103,7 +115,11 @@ export function Layout() {
   const { collapsed, toggle } = useSidebar();
   const [mobileOpen, setMobileOpen] = useState(false);
 
-  const items = user ? NAV_ITEMS.filter((item) => !item.capability || can(item.capability)) : [];
+  const items = user
+    ? NAV_ITEMS.filter((item) =>
+        item.anyOf ? item.anyOf.some((c) => can(c)) : !item.capability || can(item.capability),
+      )
+    : [];
   const hasSidebar = items.length > 0;
   const toggleLabel = collapsed ? t('nav.expand') : t('nav.collapse');
 

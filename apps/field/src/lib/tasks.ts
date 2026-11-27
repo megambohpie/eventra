@@ -76,12 +76,18 @@ export function buildTasks(role: Role, data: Partial<TaskSources>): Task[] {
         at: p.startDate,
       };
       if (p.status === 'OPEN') {
+        // Bedakan: belum disiapkan, sedang memilih aset, atau semua terpilih dan perlu verifikasi akhir.
+        const needsVerify = p.picked >= p.required && p.required > 0;
         tasks.push({
           ...base,
           kind: 'PICK_LIST_PREPARE',
-          status: `Siapkan: ${p.verified}/${p.required} terverifikasi`,
-          badge: 'warning',
-          priority: 50,
+          status: needsVerify
+            ? `Perlu verifikasi akhir: ${p.verified}/${p.required} terverifikasi`
+            : p.picked === 0
+              ? `Belum disiapkan: 0/${p.required} dipilih`
+              : `Siapkan aset: ${p.picked}/${p.required} dipilih`,
+          badge: needsVerify ? 'info' : 'warning',
+          priority: needsVerify ? 52 : 50,
         });
       } else if (p.status === 'VERIFIED') {
         tasks.push({

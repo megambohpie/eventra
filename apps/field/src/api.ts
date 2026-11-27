@@ -5,7 +5,8 @@ import { clearSession, getPortal, getSession, setPortal, setSession } from './li
 
 /** Client Axios bersama (paket yang sama dengan web admin). Error API otomatis tampil sebagai notifikasi. */
 export const api = createApiClient({
-  baseURL: import.meta.env.VITE_API_URL ?? `http://${window.location.hostname}:3000/api/v1`,
+  // Dev: lewat proxy Vite pada origin yang sama (HTTPS); produksi wajib mengisi VITE_API_URL.
+  baseURL: import.meta.env.VITE_API_URL ?? `${window.location.origin}/api/v1`,
   getAccessToken: () => getSession().accessToken ?? getPortal()?.accessToken,
   // Access token kadaluarsa: tukar refresh token (dirotasi), lalu request diulang otomatis.
   refreshSession: async () => {

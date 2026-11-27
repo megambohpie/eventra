@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { IncidentSummaryDto, PickListSummaryDto, ReplacementTaskDto } from '@eventra/shared';
-import { createScanGate, parseAssetCode, parseQrToken } from './qr';
+import { createScanGate, parseAssetCode, parseDeliveryNoteToken, parseQrToken } from './qr';
 import { buildTasks, fieldAccess, taskSourcesFor } from './tasks';
 import { formatDate } from './format';
 
@@ -176,5 +176,18 @@ describe('format', () => {
   it('tanggal murni tidak bergeser zona waktu', () => {
     expect(formatDate('2026-11-08')).toBe('08/11/2026');
     expect(formatDate('2026-11-08T17:00:00.000Z')).toBe('08/11/2026');
+  });
+});
+
+describe('parseDeliveryNoteToken', () => {
+  const token = 'a1b2c3d4e5f60718293a4b5c6d7e8f90';
+  it('mengambil token dari tautan QR surat jalan atau token polos', () => {
+    expect(parseDeliveryNoteToken(`https://192.168.1.11:5175/r/${token}`)).toBe(token);
+    expect(parseDeliveryNoteToken(`https://x.id/r/${token}?a=1`)).toBe(token);
+    expect(parseDeliveryNoteToken(`  ${token} `)).toBe(token);
+  });
+  it('menolak isi QR lain', () => {
+    expect(parseDeliveryNoteToken('https://x.id/lain/abc')).toBeNull();
+    expect(parseDeliveryNoteToken('pendek')).toBeNull();
   });
 });

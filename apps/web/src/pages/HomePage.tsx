@@ -64,14 +64,14 @@ const SHORTCUTS: Shortcut[] = [
     count: async () => (await getAssetSummary(api)).total,
   },
   {
-    to: '/master',
+    to: '/settings?tab=master',
     labelKey: 'master.categories',
     icon: mdiMapMarker,
     capability: 'master.read',
     count: async () => (await listCategories(api)).length,
   },
   {
-    to: '/master',
+    to: '/settings?tab=master',
     labelKey: 'master.locations',
     icon: mdiWarehouse,
     capability: 'master.read',

@@ -15,7 +15,7 @@ type Db = PrismaClient | Prisma.TransactionClient;
 type Tx = Prisma.TransactionClient;
 
 export const orderInclude = {
-  customer: { select: { id: true, name: true } },
+  customer: { select: { id: true, name: true, phone: true } },
   items: { orderBy: { id: 'asc' } },
   pics: { orderBy: [{ role: 'asc' }, { createdAt: 'asc' }] },
   quotes: { orderBy: { version: 'desc' } },
@@ -23,7 +23,9 @@ export const orderInclude = {
 } satisfies Prisma.OrderInclude;
 
 export type OrderRow = Prisma.OrderGetPayload<{ include: typeof orderInclude }>;
-type SummaryRow = Prisma.OrderGetPayload<{ include: { customer: { select: { name: true } } } }>;
+type SummaryRow = Prisma.OrderGetPayload<{
+  include: { customer: { select: { name: true; phone: true } } };
+}>;
 
 export const isoDate = (d: Date): string => d.toISOString().slice(0, 10);
 
@@ -37,6 +39,7 @@ export function toSummaryDto(o: SummaryRow, showPrices: boolean): OrderSummaryDt
     status: o.status,
     customerId: o.customerId,
     customerName: o.customer.name,
+    customerPhone: o.customer.phone,
     startDate,
     endDate,
     days: rentalDays(startDate, endDate),

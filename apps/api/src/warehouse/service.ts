@@ -20,7 +20,11 @@ import {
   type PickListSummaryDto,
   type ScanEventDto,
 } from '@eventra/shared';
+import type { Request } from 'express';
+import { PICKABLE_ORDER_STATUSES } from '@eventra/shared';
+import { writeAudit } from '../audit';
 import { HttpError } from '../errors';
+import { planItems, requirements } from '../orders/availability';
 
 type Db = PrismaClient | Prisma.TransactionClient;
 export type Tx = Prisma.TransactionClient;
@@ -464,7 +468,7 @@ export async function buildPayload(
   const pick = await tx.pickList.findUniqueOrThrow({
     where: { id: pickListId },
     include: {
-      order: { include: { customer: { select: { name: true } }, pics: true } },
+      order: { include: { customer: { select: { name: true, phone: true } }, pics: true } },
       lines: { include: { product: { select: { name: true } } } },
       items: {
         where: { status: { not: 'REMOVED' } },
@@ -511,6 +515,7 @@ export async function buildPayload(
     type,
     orderNumber: pick.order.number,
     customerName: pick.order.customer.name,
+    customerPhone: pick.order.customer.phone,
     eventLocation: pick.order.eventLocation,
     startDate: isoDate(pick.order.startDate),
     endDate: isoDate(pick.order.endDate),
@@ -614,4 +619,66 @@ export function detectImageMime(buf: Buffer): 'image/png' | 'image/jpeg' | null 
   }
   if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
   return null;
+}
+
+/**
+ * Buat pick list untuk pesanan terkonfirmasi (satu pick list aktif per pesanan). Dipakai otomatis saat
+ * konfirmasi pesanan dan oleh endpoint manual POST /pick-lists.
+ */
+export async function createPickListForOrder(
+  tx: Tx,
+  req: Request,
+  orderId: string,
+  userId: string,
+): Promise<{ id: string }> {
+  const order = await tx.order.findUnique({ where: { id: orderId }, include: { items: true } });
+  if (!order) throw new HttpError(400, 'INVALID_REFERENCE', 'Pesanan tidak ditemukan');
+  if (!PICKABLE_ORDER_STATUSES.includes(order.status)) {
+    throw new HttpError(
+      409,
+      'INVALID_ORDER_STATE',
+      'Pick list hanya untuk pesanan yang sudah dikonfirmasi',
+    );
+  }
+  const existing = await tx.pickList.findFirst({
+    where: { orderId, status: { not: 'CANCELLED' } },
+  });
+  if (existing) throw new HttpError(409, 'PICK_LIST_EXISTS', 'Pesanan ini sudah punya pick list');
+
+  const plans = await planItems(
+    tx,
+    order.items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
+  );
+  const unlimitedIds = new Set(
+    plans.flatMap((p) => p.components.filter((c) => c.unlimited).map((c) => c.productId)),
+  );
+  const areaPoolIds = new Set(
+    plans.flatMap((p) => p.components.filter((c) => c.areaPool).map((c) => c.productId)),
+  );
+  const pick = await tx.pickList.create({
+    data: {
+      number: await nextPickListNumber(tx),
+      orderId,
+      createdBy: userId,
+      lines: {
+        // Baris stok tidak terbatas ikut dicatat (dibuktikan dengan hitung jumlah, bukan scan).
+        create: [...requirements(plans, { includeUnlimited: true }).entries()].map(
+          ([productId, quantity]) => ({
+            productId,
+            quantity,
+            unlimited: unlimitedIds.has(productId),
+            areaPool: areaPoolIds.has(productId),
+          }),
+        ),
+      },
+    },
+    include: { lines: true },
+  });
+  await writeAudit(tx, req, {
+    action: 'pick_list.create',
+    entity: 'pick_list',
+    entityId: pick.id,
+    after: pick,
+  });
+  return { id: pick.id };
 }

@@ -28,6 +28,7 @@ import {
 } from '@eventra/shared';
 import { writeAudit } from '../audit';
 import { currentUser, requireCapability } from '../auth/middleware';
+import { buildInvoicePdf } from '../finance/pdf';
 import { dateOnlyToDate } from '../assets/service';
 import { HttpError } from '../errors';
 import { parseId } from '../http';
@@ -53,6 +54,15 @@ import {
 const DAY_MS = 86_400_000;
 /** Toleransi jam perangkat: pembayaran tidak boleh dicatat di masa depan. */
 const FUTURE_SKEW_MS = 5 * 60_000;
+
+const WIB_OFFSET_MS = 7 * 3_600_000;
+
+/** Tanggal pilihan pengguna (WIB) digabung dengan jam server saat ini (WIB); tanpa tanggal = sekarang. */
+function paidAtFromDate(date: string | undefined, now = new Date()): Date {
+  if (!date) return now;
+  const timeOfDay = (now.getTime() + WIB_OFFSET_MS) % DAY_MS;
+  return new Date(Date.parse(`${date}T00:00:00.000Z`) + timeOfDay - WIB_OFFSET_MS);
+}
 
 const periodOf = (day: string, group: RevenueGroup): string =>
   group === 'year' ? day.slice(0, 4) : group === 'month' ? day.slice(0, 7) : day;
@@ -111,6 +121,46 @@ export function financeRouter(db: PrismaClient): Router {
 
   router.get('/invoices/:id', requireCapability('finance.read'), async (req, res) => {
     res.json({ data: await respond(parseId(req.params.id)) });
+  });
+
+  /** Cetak satu dokumen: invoice + riwayat pembayaran + sisa tagihan. */
+  router.get('/invoices/:id/pdf', requireCapability('finance.read'), async (req, res) => {
+    const id = parseId(req.params.id);
+    const row = await loadInvoice(db, id);
+    const invoice = await toInvoiceDto(db, row, today());
+    const order = await db.order.findUniqueOrThrow({
+      where: { id: row.orderId },
+      select: {
+        number: true,
+        eventLocation: true,
+        startDate: true,
+        endDate: true,
+        customer: { select: { name: true, phone: true, address: true } },
+      },
+    });
+    const user = currentUser(req);
+    const pdf = await buildInvoicePdf({
+      invoice,
+      customer: order.customer,
+      order: {
+        number: order.number,
+        eventLocation: order.eventLocation,
+        startDate: isoDay(order.startDate),
+        endDate: isoDay(order.endDate),
+      },
+      printedAt: new Date(),
+      printedBy: user.name,
+    });
+    await writeAudit(db, req, {
+      action: 'invoice.pdf',
+      entity: 'invoice',
+      entityId: id,
+      after: { number: invoice.number },
+    });
+    res.setHeader('Content-Type', 'application/pdf');
+    res.setHeader('Content-Disposition', `inline; filename="${invoice.number}.pdf"`);
+    res.setHeader('Cache-Control', 'no-store');
+    res.send(pdf);
   });
 
   /** Terbitkan invoice dari nilai pesanan (snapshot sewa + deposit); satu invoice aktif per pesanan. */
@@ -385,7 +435,7 @@ export function financeRouter(db: PrismaClient): Router {
     const id = parseId(req.params.id);
     const input = paymentCreateSchema.parse(req.body);
     const user = currentUser(req);
-    const paidAt = input.paidAt ? new Date(input.paidAt) : new Date();
+    const paidAt = paidAtFromDate(input.paidAt);
     if (paidAt.getTime() > Date.now() + FUTURE_SKEW_MS) {
       throw new HttpError(400, 'VALIDATION_ERROR', 'Waktu pembayaran tidak boleh di masa depan', {
         paidAt: ['Waktu pembayaran tidak boleh di masa depan'],

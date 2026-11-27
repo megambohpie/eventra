@@ -16,7 +16,7 @@ interface VerifyPanelProps {
 }
 
 /**
- * Verifikasi akhir cara kedua selain scan ulang: checklist per aset. Owner/Admin (`scan.manual`)
+ * Verifikasi akhir cara kedua selain scan ulang: checklist per aset. Gudang/Owner/Admin (`scan.manual`)
  * dapat mencentang lalu **Verifikasi terpilih** (tiap aset tercatat sebagai scan event MANUAL);
  * peran lain checklist hanya-lihat dan wajib scan QR. Tombol kamera membuka scanner multi-scan.
  */

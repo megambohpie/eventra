@@ -717,6 +717,50 @@ describe('Portal pelanggan — akses per pesanan (no HP + no pesanan)', () => {
     expect(denied.status).toBe(401);
   });
 
+  it('login dari QR surat jalan: wajib 4 digit terakhir HP pemesan; hanya selama pesanan berjalan', async () => {
+    const c = await setup();
+    const { product, assets } = await seedProduct('Panel', 3);
+    await dispatched(c, product.id, assets, 1);
+    const doc = await db.handoverDocument.findFirstOrThrow({ where: { type: 'OUT' } });
+    const qrLogin = (token: string, phoneLast4: string) =>
+      request(c.app).post(`${V1}/portal/login-qr`).send({ token, phoneLast4 });
+
+    // 4 digit terakhir salah / format salah ditolak.
+    const wrong = await qrLogin(doc.reportToken, '0000');
+    expect(wrong.status).toBe(401);
+    expect(errorCode(wrong)).toBe('INVALID_PORTAL_CREDENTIALS');
+    expect((await qrLogin(doc.reportToken, '78')).status).toBe(400);
+    expect(
+      (await request(c.app).post(`${V1}/portal/login-qr`).send({ token: doc.reportToken })).status,
+    ).toBe(400);
+
+    const ok = await qrLogin(doc.reportToken, '7890');
+    expect(ok.status).toBe(200);
+    expect(data<{ orderNumber: string }>(ok).orderNumber).toBe(orderNo);
+    // Token sesi hanya membuka pesanan itu.
+    const portal = await request(c.app)
+      .get(`${V1}/portal/order`)
+      .set('Authorization', `Bearer ${data<{ accessToken: string }>(ok).accessToken}`);
+    expect(portal.status).toBe(200);
+    expect(data<{ number: string }>(portal).number).toBe(orderNo);
+
+    const unknown = await qrLogin('x'.repeat(40), '7890');
+    expect(unknown.status).toBe(401);
+    expect(errorCode(unknown)).toBe('INVALID_PORTAL_CREDENTIALS');
+    expect((await qrLogin('pendek', '7890')).status).toBe(400);
+
+    // Pelanggan tanpa nomor HP tersimpan tidak bisa masuk lewat QR.
+    await db.customer.updateMany({ data: { phone: null } });
+    expect((await qrLogin(doc.reportToken, '7890')).status).toBe(401);
+    await db.customer.updateMany({ data: { phone: '081234567890' } });
+
+    // Pesanan tidak lagi berjalan → QR kedaluwarsa walau 4 digit benar.
+    await db.order.updateMany({ data: { status: 'COMPLETED' } });
+    const expired = await qrLogin(doc.reportToken, '7890');
+    expect(expired.status).toBe(410);
+    expect(errorCode(expired)).toBe('PORTAL_QR_EXPIRED');
+  });
+
   it('pelanggan menandatangani dokumen pesanannya sendiri (peran penerima), sekali saja', async () => {
     const c = await setup();
     const { product, assets } = await seedProduct('Panel', 4);

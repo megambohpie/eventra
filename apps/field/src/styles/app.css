@@ -172,8 +172,49 @@
   .ev-login__logo {
     @apply size-16 self-center;
   }
+  .ev-qrlogin {
+    @apply flex flex-col gap-3;
+  }
+  .ev-qrlogin__input {
+    @apply text-center text-2xl tracking-[0.5em];
+  }
   .ev-login__divider {
     @apply my-1;
+  }
+
+  /* ---------- Ringkasan scan & checklist ---------- */
+  .ev-scansummary {
+    @apply flex flex-col divide-y divide-base-300 rounded-xl border border-base-300 bg-base-100;
+  }
+  .ev-scansummary__item {
+    @apply flex items-center justify-between gap-3 px-3 py-2 text-sm;
+  }
+  .ev-scansummary__item[data-done='true'] {
+    @apply bg-success/15 font-semibold text-success;
+  }
+  .ev-scansummary__count {
+    @apply shrink-0 font-semibold tabular-nums;
+  }
+  .ev-checklist {
+    @apply flex flex-col gap-2 rounded-xl border border-base-300 bg-base-100 p-3;
+  }
+  .ev-checklist__head {
+    @apply flex items-center justify-between gap-2;
+  }
+  .ev-checklist__all {
+    @apply flex min-h-10 cursor-pointer items-center gap-2 text-sm font-medium;
+  }
+  .ev-checklist__list {
+    @apply max-h-72 divide-y divide-base-300 overflow-y-auto;
+  }
+  .ev-checklist__item {
+    @apply py-1;
+  }
+  .ev-checklist__label {
+    @apply flex min-h-11 cursor-pointer items-center gap-3 text-sm;
+  }
+  .ev-checklist__sub {
+    @apply block text-xs text-base-content/60;
   }
 
   /* ---------- Foto ---------- */
@@ -219,13 +260,13 @@
     @apply aspect-square w-full rounded-xl bg-black object-cover;
   }
   .ev-scanner__feedback {
-    @apply rounded-lg bg-base-200 p-3 text-sm font-medium;
+    @apply rounded-lg bg-base-200 p-3 text-base font-semibold;
   }
   .ev-scanner__feedback[data-ok='true'] {
-    @apply text-success;
+    @apply bg-success/15 text-success;
   }
   .ev-scanner__feedback[data-ok='false'] {
-    @apply text-error;
+    @apply bg-error/15 text-error;
   }
   .ev-scanner__manual {
     @apply flex items-center gap-2;

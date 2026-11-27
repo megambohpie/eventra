@@ -40,6 +40,7 @@ export function DocumentPage() {
         </div>
         <Row label="Pesanan" value={payload.orderNumber} />
         <Row label="Pelanggan" value={payload.customerName} />
+        {payload.customerPhone && <Row label="No. HP pelanggan" value={payload.customerPhone} />}
         <Row label="Lokasi" value={payload.eventLocation} />
         <Row
           label="Periode"

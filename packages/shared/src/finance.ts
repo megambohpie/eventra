@@ -201,8 +201,8 @@ export const paymentCreateSchema = z
     /** Nomor bukti transfer / referensi gateway. */
     reference: optionalText(120),
     note: optionalText(300),
-    /** Waktu uang diterima; default sekarang. */
-    paidAt: z.iso.datetime().optional(),
+    /** Tanggal uang diterima (`YYYY-MM-DD`); jam mengikuti jam server. Default hari ini. */
+    paidAt: z.iso.date().optional(),
   })
   .refine((v) => v.purpose === 'FULL' || v.amount !== undefined, {
     path: ['amount'],

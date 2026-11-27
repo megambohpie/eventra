@@ -14,7 +14,7 @@ import { IncidentsPage } from './pages/IncidentsPage';
 import { ReplacementDetailPage } from './pages/ReplacementDetailPage';
 import { ReplacementsPage } from './pages/ReplacementsPage';
 import { ServiceTicketsPage } from './pages/ServiceTicketsPage';
-import { MasterPage } from './pages/MasterPage';
+import { SettingsPage } from './pages/SettingsPage';
 import { OrderDetailPage } from './pages/OrderDetailPage';
 import { OrderPosPage } from './pages/OrderPosPage';
 import { OrdersPage } from './pages/OrdersPage';
@@ -80,9 +80,8 @@ export function App() {
             <Route path="invoices/:id" element={<InvoiceDetailPage />} />
             <Route path="finance" element={<FinancePage />} />
           </Route>
-          <Route element={<RequireCapability capability="master.read" />}>
-            <Route path="master" element={<MasterPage />} />
-          </Route>
+          <Route path="settings" element={<SettingsPage />} />
+          <Route path="master" element={<Navigate to="/settings?tab=master" replace />} />
         </Route>
       </Route>
     </Routes>

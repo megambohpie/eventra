@@ -88,6 +88,8 @@ export const ROLE_CAPABILITIES: Record<Role, readonly Capability[]> = {
     'warehouse.read',
     'warehouse.write',
     'handover.sign',
+    // Keputusan owner: gudang boleh verifikasi akhir lewat checklist/kode aset (tercatat sebagai scan MANUAL).
+    'scan.manual',
     // Gudang membuat/memperbarui tiket servis; aset pengganti di-scan lewat warehouse.write.
     'service.read',
     'service.write',

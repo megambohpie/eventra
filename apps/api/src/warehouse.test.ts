@@ -141,6 +141,21 @@ describe('Fase 04 — gudang, scan, dokumen serah-terima', () => {
   beforeEach(resetDb);
   afterAll(() => db.$disconnect());
 
+  it('konfirmasi pesanan otomatis membuat pick list (tanpa langkah manual)', async () => {
+    const c = await setup();
+    const { product } = await seedProduct('Speaker', 2);
+    const o = await order(c, [{ productId: product.id, quantity: 1 }]);
+    const lists = await db.pickList.findMany({ where: { orderId: o.id } });
+    expect(lists).toHaveLength(1);
+    expect(lists[0]?.status).toBe('OPEN');
+    // Muncul di daftar gudang tanpa membuat manual.
+    const res = await request(c.app).get(`${V1}/pick-lists`).set(auth(c.warehouse));
+    expect(res.status).toBe(200);
+    expect(
+      data<{ items: { orderNumber: string }[] }>(res).items.map((p) => p.orderNumber),
+    ).toContain(o.number);
+  });
+
   it('RBAC: owner membaca, field PIC ditolak, gudang boleh menulis', async () => {
     const c = await setup();
     const { product } = await seedProduct('Speaker', 2);
@@ -154,8 +169,10 @@ describe('Fase 04 — gudang, scan, dokumen serah-terima', () => {
       (await request(c.app).post(`${V1}/pick-lists`).set(auth(field)).send({ orderId: o.id }))
         .status,
     ).toBe(403);
-    expect((await createPick(c, o.id)).status).toBe(201);
-    expect((await createPick(c, o.id)).status).toBe(409); // satu pick list aktif per pesanan
+    expect((await createPick(c, o.id)).status).toBe(200);
+    const again = await createPick(c, o.id);
+    expect(again.status).toBe(200); // satu pick list aktif per pesanan: yang sama dikembalikan
+    expect(data<PickListDto>(again).id).toBe(data<PickListDto>(await createPick(c, o.id)).id);
     expect((await request(c.app).get(`${V1}/pick-lists`)).status).toBe(401);
   });
 
@@ -219,11 +236,10 @@ describe('Fase 04 — gudang, scan, dokumen serah-terima', () => {
     expect(errorCode(wrongProduct)).toBe('SCAN_PRODUCT_NOT_REQUIRED');
     const dmg = await scan(c, pick.id, { action: 'PICK', qrToken: damaged.qrToken });
     expect(errorCode(dmg)).toBe('SCAN_ASSET_DAMAGED');
-    // Verifikasi akhir: gudang wajib QR (kode aset ditolak); Owner/Admin boleh mengetik kode aset.
+    // Verifikasi akhir lewat kode aset/checklist diizinkan untuk gudang, Owner, dan Admin (scan.manual);
+    // aset belum dipilih sehingga ditolak oleh aturan pick list (bukan 403).
     const typed = await scan(c, pick.id, { action: 'VERIFY', assetCode: a1.code });
-    expect(typed.status).toBe(403);
-    expect(errorCode(typed)).toBe('MANUAL_SCAN_FORBIDDEN');
-    // Admin lolos otorisasi manual; aset belum dipilih sehingga ditolak oleh aturan pick list (bukan 403).
+    expect(errorCode(typed)).toBe('SCAN_NOT_IN_PICK_LIST');
     const adminTyped = await scan(c, pick.id, { action: 'VERIFY', assetCode: a1.code }, c.admin);
     expect(errorCode(adminTyped)).toBe('SCAN_NOT_IN_PICK_LIST');
 

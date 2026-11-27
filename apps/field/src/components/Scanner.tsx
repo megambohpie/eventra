@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from 'react';
-import { mdiClose, mdiSend } from '@mdi/js';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { mdiClose, mdiQrcodeScan, mdiRefresh, mdiSend } from '@mdi/js';
+import jsQR from 'jsqr';
 import { errorMessage } from '@/lib/errors';
-import { createScanGate, parseAssetCode, parseQrToken } from '@/lib/qr';
+import { parseAssetCode, parseQrToken } from '@/lib/qr';
 import { Button } from './Button';
 import { Muted } from './ui';
 
@@ -19,6 +20,10 @@ interface ScannerProps {
   onClose: () => void;
   /** Kode aset yang diketik hanya untuk aksi yang mengizinkannya (API tetap menegakkan hak akses). */
   allowManual?: boolean;
+  /** Pembaca isi QR → token; bawaan untuk token aset. Ganti bila QR berisi tautan. */
+  parseToken?: (raw: string) => string | null;
+  /** Ringkasan di bawah kamera (mis. jumlah per produk) agar kemajuan terlihat saat scan. */
+  summary?: ReactNode;
   /** Tutup otomatis setelah satu scan berhasil. */
   closeOnSuccess?: boolean;
 }
@@ -31,6 +36,41 @@ type BarcodeDetectorCtor = new (options: { formats: string[] }) => BarcodeDetect
 const detectorCtor = (): BarcodeDetectorCtor | null =>
   (globalThis as unknown as { BarcodeDetector?: BarcodeDetectorCtor }).BarcodeDetector ?? null;
 
+let audio: AudioContext | null = null;
+
+/** Nada hasil scan: satu bip tinggi = berhasil; dua bip rendah = gagal (tidak ambigu tanpa melihat layar). */
+function beep(ok: boolean): void {
+  try {
+    const Ctx =
+      window.AudioContext ??
+      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+    if (!Ctx) return;
+    audio ??= new Ctx();
+    void audio.resume();
+    const tones = ok
+      ? [{ at: 0, freq: 1200, len: 0.18 }]
+      : [
+          { at: 0, freq: 280, len: 0.16 },
+          { at: 0.24, freq: 280, len: 0.16 },
+        ];
+    const now = audio.currentTime;
+    for (const t of tones) {
+      const osc = audio.createOscillator();
+      const gain = audio.createGain();
+      osc.type = ok ? 'sine' : 'square';
+      osc.frequency.value = t.freq;
+      gain.gain.setValueAtTime(0.25, now + t.at);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + t.at + t.len);
+      osc.connect(gain).connect(audio.destination);
+      osc.start(now + t.at);
+      osc.stop(now + t.at + t.len);
+    }
+  } catch {
+    /* audio tidak tersedia: abaikan, tetap ada tampilan dan getar */
+  }
+  navigator.vibrate?.(ok ? 80 : [120, 80, 120]);
+}
+
 /** Pemindai QR di browser ponsel (kamera belakang, BarcodeDetector) dengan input ketik sebagai cadangan. */
 export function Scanner({
   open,
@@ -39,23 +79,30 @@ export function Scanner({
   onClose,
   allowManual,
   closeOnSuccess,
+  summary,
+  parseToken = parseQrToken,
 }: ScannerProps) {
   const video = useRef<HTMLVideoElement>(null);
   const busy = useRef(false);
-  const gate = useRef(createScanGate(2000));
+  // Setelah ada hasil (berhasil/gagal) kamera berhenti memproses sampai tombol scan ditekan.
+  const hold = useRef(false);
+  const blocked = useRef(new Set<string>());
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [manual, setManual] = useState('');
   const [denied, setDenied] = useState(false);
-  const supported = detectorCtor() !== null && Boolean(navigator.mediaDevices?.getUserMedia);
+  // Kamera butuh konteks aman (HTTPS/localhost); tanpa BarcodeDetector dipakai jsQR sebagai cadangan.
+  const supported = Boolean(navigator.mediaDevices?.getUserMedia);
   const cameraNote = !supported
-    ? 'Kamera tidak tersedia di browser ini. Ketik kode di bawah.'
+    ? 'Kamera tidak tersedia (butuh HTTPS/localhost dan browser yang mendukung). Ketik kode di bawah.'
     : denied
       ? 'Izin kamera ditolak atau kamera tidak tersedia. Ketik kode di bawah.'
       : null;
+  const parseTokenRef = useRef(parseToken);
   const handler = useRef(onScan);
   const closer = useRef(onClose);
   useEffect(() => {
     handler.current = onScan;
+    parseTokenRef.current = parseToken;
     closer.current = onClose;
   });
 
@@ -64,14 +111,20 @@ export function Scanner({
     busy.current = true;
     try {
       const text = await handler.current(value);
+      beep(true);
       if (closeOnSuccess) {
         setFeedback(null);
         closer.current();
       } else {
-        setFeedback({ ok: true, text: text || 'Berhasil' });
+        setFeedback({ ok: true, text: `✓ ${text || 'Berhasil'}` });
+        hold.current = true;
       }
     } catch (e) {
+      beep(false);
       setFeedback({ ok: false, text: errorMessage(e) });
+      hold.current = true;
+      // Gagal: QR yang sama boleh langsung dicoba lagi setelah tombol Scan ulang.
+      if ('qrToken' in value && value.qrToken) blocked.current.delete(value.qrToken);
     } finally {
       busy.current = false;
     }
@@ -86,8 +139,25 @@ export function Scanner({
     let stream: MediaStream | null = null;
     let timer: ReturnType<typeof setInterval> | undefined;
     let cancelled = false;
+    hold.current = false;
+    blocked.current.clear();
+    let reading = false;
     const Detector = detectorCtor();
-    if (!Detector || !navigator.mediaDevices?.getUserMedia) return;
+    if (!navigator.mediaDevices?.getUserMedia) return;
+    const canvas = document.createElement('canvas');
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    /** Baca satu frame: BarcodeDetector bila ada, jika tidak jsQR pada kanvas. */
+    const readFrame = async (v: HTMLVideoElement, detector: BarcodeDetectorLike | null) => {
+      if (detector) return (await detector.detect(v)).map((c) => c.rawValue);
+      if (!ctx || !v.videoWidth) return [];
+      const scale = Math.min(1, 640 / v.videoWidth);
+      canvas.width = Math.round(v.videoWidth * scale);
+      canvas.height = Math.round(v.videoHeight * scale);
+      ctx.drawImage(v, 0, 0, canvas.width, canvas.height);
+      const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      const code = jsQR(image.data, image.width, image.height)?.data;
+      return code ? [code] : [];
+    };
     navigator.mediaDevices
       .getUserMedia({ video: { facingMode: 'environment' } })
       .then((s) => {
@@ -101,19 +171,29 @@ export function Scanner({
           el.srcObject = s;
           void el.play();
         }
-        const detector = new Detector({ formats: ['qr_code'] });
+        const detector = Detector ? new Detector({ formats: ['qr_code'] }) : null;
         timer = setInterval(() => {
           const v = video.current;
-          if (!v || v.readyState < 2) return;
-          detector
-            .detect(v)
-            .then((codes) => {
-              const raw = codes[0]?.rawValue;
-              if (!raw) return;
-              const token = parseQrToken(raw);
-              if (token && gate.current(token)) void submitRef.current({ qrToken: token });
+          if (!v || v.readyState < 2 || busy.current || reading || hold.current) return;
+          reading = true;
+          readFrame(v, detector)
+            .then(async (raws) => {
+              const tokens = raws.flatMap((raw) => {
+                const token = parseTokenRef.current(raw);
+                return token ? [token] : [];
+              });
+              // QR yang sudah tidak terlihat boleh dipindai lagi.
+              for (const t of [...blocked.current])
+                if (!tokens.includes(t)) blocked.current.delete(t);
+              const next = tokens.find((t) => !blocked.current.has(t));
+              if (!next || busy.current || hold.current) return;
+              blocked.current.add(next);
+              await submitRef.current({ qrToken: next });
             })
-            .catch(() => undefined);
+            .catch(() => undefined)
+            .finally(() => {
+              reading = false;
+            });
         }, 350);
       })
       .catch(() => setDenied(true));
@@ -126,8 +206,13 @@ export function Scanner({
 
   if (!open) return null;
 
+  const rescan = () => {
+    setFeedback(null);
+    hold.current = false;
+  };
+
   const sendManual = async () => {
-    const token = parseQrToken(manual);
+    const token = parseToken(manual);
     const code = parseAssetCode(manual);
     if (allowManual && code?.startsWith('AST-')) await submit({ assetCode: code });
     else if (token) await submit({ qrToken: token });
@@ -148,10 +233,21 @@ export function Scanner({
         ) : (
           <video ref={video} className="ev-scanner__video" muted playsInline />
         )}
+        {summary}
         {feedback && (
           <p className="ev-scanner__feedback" data-ok={feedback.ok} role="status">
             {feedback.text}
           </p>
+        )}
+        {feedback && (
+          <Button
+            variant={feedback.ok ? 'primary' : 'outline'}
+            className="ev-btn--block"
+            icon={feedback.ok ? mdiQrcodeScan : mdiRefresh}
+            onClick={rescan}
+          >
+            {feedback.ok ? 'Scan lagi' : 'Scan ulang'}
+          </Button>
         )}
         <div className="ev-scanner__manual">
           <input

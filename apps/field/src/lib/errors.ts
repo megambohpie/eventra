@@ -7,6 +7,9 @@ const MESSAGES: Record<string, string> = {
   INVALID_REFRESH_TOKEN: 'Sesi berakhir. Silakan masuk kembali.',
   INVALID_CREDENTIALS: 'Email atau kata sandi salah.',
   INVALID_PORTAL_CREDENTIALS: 'Nomor HP atau nomor pesanan tidak cocok.',
+  PORTAL_QR_EXPIRED:
+    'QR sudah tidak berlaku karena pesanan tidak sedang berjalan. Masuk dengan nomor HP + nomor pesanan.',
+  RATE_LIMITED: 'Terlalu banyak percobaan. Coba lagi beberapa menit lagi.',
   FORBIDDEN: 'Anda tidak memiliki izin untuk aksi ini.',
 };
 

@@ -1,10 +1,20 @@
 import { useState } from 'react';
-import { mdiArrowLeft, mdiBellRing, mdiCancel, mdiCash, mdiCheck, mdiClose } from '@mdi/js';
+import {
+  mdiArrowLeft,
+  mdiBellRing,
+  mdiCancel,
+  mdiCash,
+  mdiCheck,
+  mdiClose,
+  mdiDownload,
+  mdiPrinter,
+} from '@mdi/js';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
 import {
   confirmPayment,
   getInvoice,
+  getInvoicePdf,
   rejectPayment,
   voidInvoice,
   voidPayment,
@@ -21,6 +31,7 @@ import { Loading } from '@/components/ui/Loading';
 import { PageCard, PageHeader } from '@/components/ui/PageCard';
 import { ReasonModal } from '@/components/ui/ReasonModal';
 import { useResource } from '@/hooks/useResource';
+import { downloadBlob } from '@/lib/download';
 import { formatDate, formatDateTime, formatRupiah } from '@/lib/format';
 import { notify } from '@/lib/notifications';
 
@@ -48,6 +59,21 @@ export function InvoiceDetailPage() {
       await confirmPayment(api, payment.id);
       notify('success', t('finance.confirmed'));
       reload();
+    } catch {
+      /* error sudah tampil sebagai notifikasi */
+    }
+  };
+
+  const printInvoice = async () => {
+    try {
+      window.open(URL.createObjectURL(await getInvoicePdf(api, id)), '_blank');
+    } catch {
+      /* error sudah tampil sebagai notifikasi */
+    }
+  };
+  const downloadInvoice = async () => {
+    try {
+      downloadBlob(await getInvoicePdf(api, id), `${inv.number}.pdf`);
     } catch {
       /* error sudah tampil sebagai notifikasi */
     }
@@ -103,6 +129,15 @@ export function InvoiceDetailPage() {
             </div>
           ))}
         </dl>
+
+        <div className="ev-detail__actions">
+          <Button size="sm" variant="secondary" icon={mdiPrinter} onClick={printInvoice}>
+            {t('finance.print')}
+          </Button>
+          <Button size="sm" variant="ghost" icon={mdiDownload} onClick={downloadInvoice}>
+            {t('finance.downloadPdf')}
+          </Button>
+        </div>
 
         {canWrite && active && (
           <div className="ev-detail__actions">

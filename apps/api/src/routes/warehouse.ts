@@ -38,7 +38,6 @@ import { currentUser, requireCapability } from '../auth/middleware';
 import { HttpError } from '../errors';
 import { parseId } from '../http';
 import { QR_TOKEN_PATTERN } from '../assets/service';
-import { planItems, requirements } from '../orders/availability';
 import { claimTransition, recordStatus, toSummaryDto as toOrderSummary } from '../orders/service';
 import { assertDpSatisfied, recordLateFee } from '../finance/service';
 import { assetBlockers } from '../incidents/service';
@@ -46,12 +45,12 @@ import { buildHandoverPdf, type PdfSignature } from '../warehouse/pdf';
 import {
   ScanRejected,
   cancelPickList,
+  createPickListForOrder,
   createHandoverDocument,
   detectImageMime,
   loadPickList,
   lockPickList,
   moveAsset,
-  nextPickListNumber,
   pickListComplete,
   pickListInclude,
   sizeSelect,
@@ -228,7 +227,7 @@ export function warehouseRouter(db: PrismaClient): Router {
           status: { in: [...PICKABLE_ORDER_STATUSES] },
           pickLists: { none: { status: { not: 'CANCELLED' } } },
         },
-        include: { customer: { select: { name: true } } },
+        include: { customer: { select: { name: true, phone: true } } },
         orderBy: [{ startDate: 'asc' }, { number: 'asc' }],
         take: 100,
       });
@@ -241,58 +240,18 @@ export function warehouseRouter(db: PrismaClient): Router {
     const { orderId } = pickListCreateSchema.parse(req.body);
     const user = currentUser(req);
     await enforcePickupDeadline(db, orderId);
+    // Pick list dibuat otomatis saat pesanan dikonfirmasi; bila sudah ada, kembalikan yang aktif
+    // (endpoint ini juga mengisi pesanan lama yang dikonfirmasi sebelum otomatisasi).
+    const existing = await db.pickList.findFirst({
+      where: { orderId, status: { not: 'CANCELLED' } },
+      select: { id: true },
+    });
+    if (existing) {
+      res.json({ data: await respond(existing.id) });
+      return;
+    }
     const id = await db.$transaction(async (tx) => {
-      const order = await tx.order.findUnique({ where: { id: orderId }, include: { items: true } });
-      if (!order) throw new HttpError(400, 'INVALID_REFERENCE', 'Pesanan tidak ditemukan');
-      if (!PICKABLE_ORDER_STATUSES.includes(order.status)) {
-        throw new HttpError(
-          409,
-          'INVALID_ORDER_STATE',
-          'Pick list hanya untuk pesanan yang sudah dikonfirmasi',
-        );
-      }
-      const existing = await tx.pickList.findFirst({
-        where: { orderId, status: { not: 'CANCELLED' } },
-      });
-      if (existing)
-        throw new HttpError(409, 'PICK_LIST_EXISTS', 'Pesanan ini sudah punya pick list');
-
-      const plans = await planItems(
-        tx,
-        order.items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
-      );
-      const unlimitedIds = new Set(
-        plans.flatMap((p) => p.components.filter((c) => c.unlimited).map((c) => c.productId)),
-      );
-      const areaPoolIds = new Set(
-        plans.flatMap((p) => p.components.filter((c) => c.areaPool).map((c) => c.productId)),
-      );
-      const pick = await tx.pickList.create({
-        data: {
-          number: await nextPickListNumber(tx),
-          orderId,
-          createdBy: user.id,
-          lines: {
-            // Baris stok tidak terbatas ikut dicatat (dibuktikan dengan hitung jumlah, bukan scan).
-            create: [...requirements(plans, { includeUnlimited: true }).entries()].map(
-              ([productId, quantity]) => ({
-                productId,
-                quantity,
-                unlimited: unlimitedIds.has(productId),
-                areaPool: areaPoolIds.has(productId),
-              }),
-            ),
-          },
-        },
-        include: { lines: true },
-      });
-      await writeAudit(tx, req, {
-        action: 'pick_list.create',
-        entity: 'pick_list',
-        entityId: pick.id,
-        after: pick,
-      });
-      return pick.id;
+      return (await createPickListForOrder(tx, req, orderId, user.id)).id;
     });
     res.status(201).json({ data: await respond(id) });
   });
@@ -1264,7 +1223,7 @@ export function warehouseRouter(db: PrismaClient): Router {
       where: { id },
       select: { reportToken: true },
     });
-    const webBase = (process.env.WEB_BASE_URL ?? 'http://localhost:5175').replace(/[/]+$/, '');
+    const webBase = (process.env.WEB_BASE_URL ?? 'https://localhost:5175').replace(/[/]+$/, '');
     const pdf = await buildHandoverPdf({
       reportUrl: `${webBase}/r/${token.reportToken}`,
       number: dto.number,

@@ -20,7 +20,7 @@ import { PageCard, PageHeader } from '@/components/ui/PageCard';
 import { Pagination } from '@/components/ui/Pagination';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { SearchSelect } from '@/components/ui/SearchSelect';
-import { PickListStatusBadge } from '@/components/warehouse/badges';
+import { PickListProgressBadge } from '@/components/warehouse/badges';
 import { useResource } from '@/hooks/useResource';
 import { formatDate } from '@/lib/format';
 
@@ -135,10 +135,15 @@ export function WarehousePage() {
                       {formatDate(p.startDate)} – {formatDate(p.endDate)}
                     </td>
                     <td>
-                      {p.verified} / {p.required}
+                      <span className="ev-table__hint ev-table__hint--block">
+                        {t('warehouse.progressPicked', { n: p.picked, total: p.required })}
+                      </span>
+                      <span className="ev-table__hint ev-table__hint--block">
+                        {t('warehouse.progressVerified', { n: p.verified, total: p.required })}
+                      </span>
                     </td>
                     <td>
-                      <PickListStatusBadge status={p.status} />
+                      <PickListProgressBadge pick={p} />
                     </td>
                     <td>
                       <div className="ev-actions">

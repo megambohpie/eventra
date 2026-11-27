@@ -237,6 +237,30 @@ export interface PickListSummaryDto {
   documents: PickListDocumentRefDto[];
 }
 
+/** Tahap persiapan pick list sebelum keluar gudang (turunan dari status + progres). */
+export const PICK_PREP_STAGES = ['NOT_STARTED', 'PICKING', 'NEEDS_VERIFY', 'READY'] as const;
+export type PickPrepStage = (typeof PICK_PREP_STAGES)[number];
+
+export const PICK_PREP_STAGE_BADGE: Record<PickPrepStage, BadgeVariant> = {
+  NOT_STARTED: 'neutral',
+  PICKING: 'warning',
+  NEEDS_VERIFY: 'info',
+  READY: 'success',
+};
+
+/**
+ * Belum mulai → sedang memilih aset → semua aset terpilih, perlu verifikasi akhir → siap keluar.
+ * `null` bila pick list sudah melewati tahap persiapan (keluar/kembali/batal).
+ */
+export function pickPrepStage(
+  p: Pick<PickListSummaryDto, 'status' | 'required' | 'picked' | 'verified'>,
+): PickPrepStage | null {
+  if (p.status === 'VERIFIED') return 'READY';
+  if (p.status !== 'OPEN') return null;
+  if (p.picked === 0) return 'NOT_STARTED';
+  return p.picked >= p.required ? 'NEEDS_VERIFY' : 'PICKING';
+}
+
 export interface PickLineDto {
   productId: string;
   productName: string;
@@ -324,6 +348,8 @@ export interface HandoverPayload {
   type: HandoverType;
   orderNumber: string;
   customerName: string;
+  /** Opsional: dokumen lama (sebelum field ini ada) tidak memilikinya. */
+  customerPhone?: string | null;
   eventLocation: string;
   startDate: string;
   endDate: string;

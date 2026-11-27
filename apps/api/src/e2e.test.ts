@@ -183,7 +183,7 @@ describe('Fase 08 — E2E smoke: alur kritis rental', () => {
     expect(clashQuote.status).toBeGreaterThanOrEqual(400);
 
     // ---- 3. Gudang: pick → verifikasi → checkout → dokumen ----
-    const pick = await ok<PickListDto>('post', warehouse, '/pick-lists', { orderId }, 201);
+    const pick = await ok<PickListDto>('post', warehouse, '/pick-lists', { orderId }, 200);
     const scan = (action: string, qrToken: string, expected = 200) =>
       call('post', warehouse, `/pick-lists/${pick.id}/scan`, { action, qrToken }).then((r) => {
         expect(r.status, JSON.stringify(r.body)).toBe(expected);

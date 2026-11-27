@@ -24,6 +24,7 @@ import { DocumentsPanel } from '@/components/warehouse/DocumentsPanel';
 import { CountedLines } from '@/components/warehouse/CountedLines';
 import { ItemPhotos } from '@/components/warehouse/ItemPhotos';
 import { ReturnPanel } from '@/components/warehouse/ReturnPanel';
+import { ScanSummary } from '@/components/warehouse/ScanSummary';
 import { VerifyPanel } from '@/components/warehouse/VerifyPanel';
 import { PickItemStatusBadge, PickListStatusBadge } from '@/components/warehouse/badges';
 import { useResource } from '@/hooks/useResource';
@@ -88,7 +89,7 @@ function Detail({ pick, canWrite, canSign, reload }: DetailProps) {
     const raw = value.trim();
     if (!raw) return;
     const manual = ASSET_CODE.test(raw) && (mode === 'PICK' || can('scan.manual'));
-    // Verifikasi akhir wajib bukti scan QR kecuali pengguna ber-capability scan.manual (Owner/Admin).
+    // Verifikasi akhir wajib bukti scan QR kecuali pengguna ber-capability scan.manual (gudang/Owner/Admin).
     if (mode === 'VERIFY' && ASSET_CODE.test(raw) && !can('scan.manual')) {
       setFeedback({ ok: false, text: t('warehouse.detail.verifyNeedsQr') });
       setValue('');
@@ -301,6 +302,7 @@ function Detail({ pick, canWrite, canSign, reload }: DetailProps) {
             value={Math.min(mode === 'PICK' ? pick.picked : pick.verified, pick.required)}
             max={pick.required}
           />
+          <ScanSummary pick={pick} mode={mode === 'PICK' ? 'PICK' : 'VERIFY'} />
           <p className="ev-hint">
             {t(
               mode === 'PICK' ? 'warehouse.detail.scanHintPick' : 'warehouse.detail.scanHintVerify',

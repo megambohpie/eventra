@@ -32,3 +32,14 @@ export function createScanGate(cooldownMs = 2000, now: () => number = Date.now) 
     return true;
   };
 }
+
+/**
+ * QR surat jalan berisi tautan `https://…/r/<token>`. Mengambil token dari tautan itu (atau token
+ * polos yang ditempel); bentuk lain ditolak.
+ */
+export function parseDeliveryNoteToken(raw: string): string | null {
+  const value = raw.trim();
+  const fromUrl = /\/r\/([A-Za-z0-9_-]{16,128})(?:[/?#]|$)/.exec(value)?.[1];
+  if (fromUrl) return fromUrl;
+  return /^[A-Za-z0-9_-]{16,128}$/.test(value) ? value : null;
+}
