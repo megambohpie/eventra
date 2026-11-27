@@ -98,6 +98,9 @@
   .ev-search {
     @apply w-full rounded-full sm:w-64;
   }
+  .ev-password-toggle {
+    @apply -mr-2 shrink-0;
+  }
   .ev-input-icon {
     @apply opacity-60;
   }

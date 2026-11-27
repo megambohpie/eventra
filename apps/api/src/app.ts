@@ -15,6 +15,8 @@ import { bundlesRouter } from './routes/bundles';
 import { geocodeRouter } from './routes/geocode';
 import { ordersRouter } from './routes/orders';
 import { authRouter, type Mailer } from './routes/auth';
+import { passkeysRouter } from './routes/passkeys';
+import { loadWebauthnConfig, type WebauthnConfig } from './auth/webauthn';
 import { receiptsRouter } from './routes/receipts';
 import { customersRouter } from './routes/customers';
 import { masterRouter } from './routes/master';
@@ -49,6 +51,8 @@ export interface AppDeps {
   trustProxy?: number;
   /** Batas laju; false untuk mematikan (hanya test). */
   rateLimits?: RateLimitConfig | false;
+  /** Konfigurasi WebAuthn (login sidik jari/PIN); default dari env WEB_BASE_URL/WEBAUTHN_*. */
+  webauthn?: WebauthnConfig;
 }
 
 export function createApp({
@@ -62,6 +66,7 @@ export function createApp({
   corsOrigins = [],
   trustProxy = 0,
   rateLimits = DEFAULT_RATE_LIMITS,
+  webauthn = loadWebauthnConfig(),
 }: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
@@ -105,6 +110,7 @@ export function createApp({
     };
     v1.post('/portal/login-qr', rateLimit({ ...login, key: qrTokenKey }));
     v1.post('/portal/login-qr', rateLimit({ windowMs: login.windowMs, max: login.maxPerIp }));
+    v1.post('/auth/passkey/login', rateLimit({ windowMs: login.windowMs, max: login.maxPerIp }));
     v1.post('/auth/refresh', rateLimit(refresh));
     v1.post('/auth/password-reset/request', rateLimit(reset));
     v1.post('/auth/password-reset/confirm', rateLimit(reset));
@@ -138,6 +144,7 @@ export function createApp({
 
   // Publik: login, refresh, logout, reset password. /me diautentikasi di dalam router-nya.
   v1.use(authRouter(db, jwtSecret, mailer));
+  v1.use(passkeysRouter(db, jwtSecret, webauthn));
   v1.use(portalPublicRouter(db, jwtSecret));
 
   // Semua rute di bawah ini wajib login; capability diperiksa per endpoint.

@@ -134,6 +134,9 @@
   .ev-field__label {
     @apply text-sm font-medium;
   }
+  .ev-password-toggle {
+    @apply -mr-2 shrink-0;
+  }
   .ev-control {
     @apply w-full border-base-content/30;
   }

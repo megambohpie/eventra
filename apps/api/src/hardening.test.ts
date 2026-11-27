@@ -57,7 +57,10 @@ const PROTECTED_IN_AUTH = new Set(['/me']);
 // Login pelanggan (portal: no HP + no pesanan, atau QR surat jalan) publik; rute portal lain wajib token.
 const isPublic = (r: RouteDef) =>
   (r.file === PUBLIC_FILE && !PROTECTED_IN_AUTH.has(r.path)) ||
-  (r.file === 'portal.ts' && (r.path === '/portal/login' || r.path === '/portal/login-qr'));
+  (r.file === 'portal.ts' && (r.path === '/portal/login' || r.path === '/portal/login-qr')) ||
+  // Login sidik jari/PIN: challenge + assertion diverifikasi server; rute pendaftaran wajib token.
+  (r.file === 'passkeys.ts' &&
+    (r.path === '/auth/passkey/login/options' || r.path === '/auth/passkey/login'));
 
 describe('Fase 08 — keamanan akses', () => {
   beforeEach(resetDb);

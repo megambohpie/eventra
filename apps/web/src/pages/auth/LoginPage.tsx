@@ -7,6 +7,7 @@ import { AuthCard } from '@/components/auth/AuthCard';
 import { Button } from '@/components/ui/Button';
 import { FormField } from '@/components/ui/FormField';
 import { Icon } from '@/components/ui/Icon';
+import { PasswordInput } from '@/components/ui/PasswordInput';
 import { DEMO_PASSWORD } from '@/lib/demoAccounts';
 
 export function LoginPage() {
@@ -54,16 +55,13 @@ export function LoginPage() {
         </label>
       </FormField>
       <FormField label={t('auth.password')}>
-        <label className="input ev-control">
-          <Icon path={mdiLockOutline} className="ev-input-icon" />
-          <input
-            type="password"
-            autoComplete="current-password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </label>
+        <PasswordInput
+          lockIcon
+          autoComplete="current-password"
+          required
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
       </FormField>
       <Button
         type="submit"

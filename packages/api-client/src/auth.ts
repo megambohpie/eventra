@@ -1,5 +1,17 @@
 import type { AxiosInstance } from 'axios';
-import type { AuthSession, CreateUserInput, LoginInput, Page, UserDto } from '@eventra/shared';
+import type {
+  AuthSession,
+  CreateUserInput,
+  LoginInput,
+  Page,
+  PasskeyDto,
+  PasskeyLoginInput,
+  PasskeyOptionsDto,
+  PasskeyRegisterInput,
+  SetUserPasswordInput,
+  UpdateUserInput,
+  UserDto,
+} from '@eventra/shared';
 
 type Envelope<T> = { data: T };
 
@@ -39,3 +51,46 @@ export const listUsers = async (
 
 export const createUser = async (client: AxiosInstance, input: CreateUserInput): Promise<UserDto> =>
   (await client.post<Envelope<UserDto>>('/users', input)).data.data;
+
+export const updateUser = async (
+  client: AxiosInstance,
+  id: string,
+  input: UpdateUserInput,
+): Promise<UserDto> => (await client.patch<Envelope<UserDto>>(`/users/${id}`, input)).data.data;
+
+export const setUserPassword = async (
+  client: AxiosInstance,
+  id: string,
+  input: SetUserPasswordInput,
+): Promise<void> => {
+  await client.post(`/users/${id}/password`, input);
+};
+
+export const passkeyRegisterOptions = async (client: AxiosInstance): Promise<PasskeyOptionsDto> =>
+  (await client.post<Envelope<PasskeyOptionsDto>>('/auth/passkey/register/options')).data.data;
+
+export const passkeyRegister = async (
+  client: AxiosInstance,
+  input: PasskeyRegisterInput,
+): Promise<PasskeyDto> =>
+  (await client.post<Envelope<PasskeyDto>>('/auth/passkey/register', input)).data.data;
+
+export const listPasskeys = async (client: AxiosInstance): Promise<PasskeyDto[]> =>
+  (await client.get<Envelope<PasskeyDto[]>>('/auth/passkeys')).data.data;
+
+export const deletePasskey = async (client: AxiosInstance, id: string): Promise<void> => {
+  await client.delete(`/auth/passkeys/${id}`);
+};
+
+export const passkeyLoginOptions = async (client: AxiosInstance): Promise<PasskeyOptionsDto> =>
+  (await client.post<Envelope<PasskeyOptionsDto>>('/auth/passkey/login/options')).data.data;
+
+export const passkeyLogin = async (
+  client: AxiosInstance,
+  input: PasskeyLoginInput,
+): Promise<AuthSession> =>
+  (await client.post<Envelope<AuthSession>>('/auth/passkey/login', input)).data.data;
+
+export const revokeUserPasskeys = async (client: AxiosInstance, userId: string): Promise<void> => {
+  await client.delete(`/users/${userId}/passkeys`);
+};

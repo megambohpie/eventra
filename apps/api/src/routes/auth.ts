@@ -34,24 +34,31 @@ export const toUserDto = (u: User): UserDto => ({
   active: u.active,
 });
 
+/** Buat sesi baru (access + refresh token) untuk user; dipakai login password dan passkey. */
+export async function createSession(
+  db: PrismaClient,
+  jwtSecret: string,
+  user: User,
+): Promise<AuthSession> {
+  const refresh = generateOpaqueToken();
+  await db.refreshToken.create({
+    data: {
+      userId: user.id,
+      tokenHash: refresh.hash,
+      expiresAt: new Date(Date.now() + REFRESH_TTL_MS),
+    },
+  });
+  return {
+    accessToken: signAccessToken(jwtSecret, { sub: user.id, role: user.role }),
+    refreshToken: refresh.token,
+    user: toUserDto(user),
+  };
+}
+
 export function authRouter(db: PrismaClient, jwtSecret: string, mailer: Mailer): Router {
   const router = Router();
 
-  async function issueSession(user: User): Promise<AuthSession> {
-    const refresh = generateOpaqueToken();
-    await db.refreshToken.create({
-      data: {
-        userId: user.id,
-        tokenHash: refresh.hash,
-        expiresAt: new Date(Date.now() + REFRESH_TTL_MS),
-      },
-    });
-    return {
-      accessToken: signAccessToken(jwtSecret, { sub: user.id, role: user.role }),
-      refreshToken: refresh.token,
-      user: toUserDto(user),
-    };
-  }
+  const issueSession = (user: User) => createSession(db, jwtSecret, user);
 
   router.post('/auth/login', async (req, res) => {
     const { email, password } = loginSchema.parse(req.body);

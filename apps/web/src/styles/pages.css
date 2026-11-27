@@ -907,6 +907,15 @@
   .ev-checklist__text {
     @apply min-w-0 break-words;
   }
+  .ev-check {
+    @apply flex items-center gap-2 text-sm;
+  }
+  .ev-asset-check__form {
+    @apply flex flex-col gap-2 sm:flex-row sm:items-center;
+  }
+  .ev-asset-check__input {
+    @apply w-full sm:flex-1;
+  }
   .ev-scanner {
     @apply flex flex-col gap-3;
   }

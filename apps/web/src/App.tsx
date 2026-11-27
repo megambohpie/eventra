@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { RequireAuth, RequireCapability } from './auth/guards';
 import { Layout } from './components/Layout';
+import { AssetCheckPage } from './pages/AssetCheckPage';
 import { AssetDetailPage } from './pages/AssetDetailPage';
 import { AssetsPage } from './pages/AssetsPage';
 import { StockLivePage } from './pages/StockLivePage';
@@ -21,6 +22,7 @@ import { OrdersPage } from './pages/OrdersPage';
 import { PickListDetailPage } from './pages/PickListDetailPage';
 import { ProductsPage } from './pages/ProductsPage';
 import { ReceiptsPage } from './pages/ReceiptsPage';
+import { StaffPage } from './pages/StaffPage';
 import { WarehousePage } from './pages/WarehousePage';
 import { DemoAccountsPage } from './pages/auth/DemoAccountsPage';
 import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage';
@@ -45,6 +47,7 @@ export function App() {
           </Route>
           <Route element={<RequireCapability capability="asset.read" />}>
             <Route path="assets" element={<AssetsPage />} />
+            <Route path="asset-check" element={<AssetCheckPage />} />
             <Route path="stock" element={<StockLivePage />} />
             <Route path="assets/:id" element={<AssetDetailPage />} />
           </Route>
@@ -79,6 +82,9 @@ export function App() {
             <Route path="invoices" element={<InvoicesPage />} />
             <Route path="invoices/:id" element={<InvoiceDetailPage />} />
             <Route path="finance" element={<FinancePage />} />
+          </Route>
+          <Route element={<RequireCapability capability="user.manage" />}>
+            <Route path="staff" element={<StaffPage />} />
           </Route>
           <Route path="settings" element={<SettingsPage />} />
           <Route path="master" element={<Navigate to="/settings?tab=master" replace />} />

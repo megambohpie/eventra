@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import {
   mdiAccountGroup,
+  mdiAccountTie,
   mdiAlertOctagon,
   mdiCashMultiple,
   mdiClipboardText,
@@ -11,6 +12,7 @@ import {
   mdiPackageDown,
   mdiPackageVariantClosed,
   mdiQrcode,
+  mdiQrcodeScan,
   mdiReceiptText,
   mdiSwapHorizontal,
   mdiWrench,
@@ -51,6 +53,12 @@ const NAV_ITEMS: {
   },
   { to: '/products', labelKey: 'nav.products', icon: mdiCube, capability: 'product.read' },
   { to: '/assets', labelKey: 'nav.assets', icon: mdiQrcode, capability: 'asset.read' },
+  {
+    to: '/asset-check',
+    labelKey: 'nav.assetCheck',
+    icon: mdiQrcodeScan,
+    capability: 'asset.read',
+  },
   {
     to: '/stock',
     labelKey: 'nav.stock',
@@ -95,6 +103,7 @@ const NAV_ITEMS: {
     capability: 'finance.read',
   },
   { to: '/finance', labelKey: 'nav.finance', icon: mdiCashMultiple, capability: 'finance.read' },
+  { to: '/staff', labelKey: 'nav.staff', icon: mdiAccountTie, capability: 'user.manage' },
   {
     to: '/settings',
     labelKey: 'nav.settings',

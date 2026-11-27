@@ -2,6 +2,8 @@
 
 Dokumen ini adalah sumber ringkas keadaan proyek untuk manusia, Codex, Claude Code, atau agen lain. Baca sebelum implementasi agar pekerjaan tidak diulang.
 
+**Catatan 27 November 2026 (staf + login cepat):** menu Staf web (`/staff`), login sidik jari/PIN WebAuthn di aplikasi lapangan, dan tombol tampil/sembunyi password; lihat `WORK_QUEUE.md` Fase 09. Migrasi baru `20261127100000_passkeys` — untuk dev: hentikan server API, `prisma migrate deploy`, `prisma generate` (EPERM bila server berjalan; tipe sudah terbarui). Passkey wajib HTTPS dan domain tetap (`WEBAUTHN_RP_ID`). Next: uji di HP nyata, challenge sekali-pakai bila perlu.
+
 **Terakhir diperbarui:** 19 November 2026 (invoice otomatis saat pesanan dikonfirmasi, void saat dibatalkan; deposit dinonaktifkan dan barang keluar wajib DP minimum, override hanya Owner; lihat `WORK_QUEUE.md` Fase 09). Keputusan: deposit tidak dipakai lagi (flag `DEPOSIT_ENABLED`); DP = pembayaran sewa SUCCEEDED ≥ persen × sewa (default 30%, diatur Owner). Pesanan CONFIRMED lama tanpa invoice tidak di-backfill dan akan terblokir di checkout sampai dibayar/di-waive. 
 **Status:** Fase 00–08 selesai dan terverifikasi otomatis (Fase 08 = hardening dan rilis). Yang tersisa adalah langkah manusia: UAT owner (`RELEASE_PLAN.md` §3), uji mobile di perangkat nyata, pemeriksaan visual web 360 px/desktop, dan uji restore di server target. Keputusan terbuka (penyedia email, gateway pembayaran, cookie httpOnly) ada di `RUNBOOK.md` §8.
 

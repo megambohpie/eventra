@@ -1,18 +1,25 @@
 import { useState, type FormEvent } from 'react';
-import { mdiQrcodeScan } from '@mdi/js';
+import { mdiFingerprint, mdiQrcodeScan } from '@mdi/js';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { portalLogin } from '@eventra/api-client';
 import { loginSchema, portalLoginSchema } from '@eventra/shared';
 import { api } from '@/api';
 import { useAuth } from '@/auth/AuthProvider';
 import { Button } from '@/components/Button';
+import { PasswordInput } from '@/components/PasswordInput';
 import { QrLoginForm } from '@/components/QrLoginForm';
 import { Scanner } from '@/components/Scanner';
 import { Field, Muted } from '@/components/ui';
 import { DEMO_PASSWORD } from '@/lib/demoAccounts';
 import { errorMessage } from '@/lib/errors';
+import {
+  hasLocalPasskey,
+  loginWithPasskey,
+  passkeyErrorMessage,
+  passkeySupported,
+} from '@/lib/passkey';
 import { parseDeliveryNoteToken } from '@/lib/qr';
-import { setPortal } from '@/lib/session';
+import { setPortal, setSession } from '@/lib/session';
 
 type Mode = 'customer' | 'staff';
 
@@ -61,6 +68,17 @@ export function LoginPage() {
     await login(parsed.data);
     // Staf yang masuk menggantikan sesi pelanggan lama agar tidak terjebak di /p.
     setPortal(null);
+  };
+
+  /** Masuk dengan sidik jari/PIN perangkat tanpa mengetik email dan kata sandi. */
+  const submitPasskey = async () => {
+    setError(null);
+    try {
+      setSession(await loginWithPasskey());
+      setPortal(null);
+    } catch (e) {
+      setError(passkeyErrorMessage(e));
+    }
   };
 
   const submit = async (event: FormEvent) => {
@@ -139,9 +157,7 @@ export function LoginPage() {
                 />
               </Field>
               <Field label="Kata sandi">
-                <input
-                  className="input ev-control"
-                  type="password"
+                <PasswordInput
                   autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -153,6 +169,16 @@ export function LoginPage() {
           <Button type="submit" className="ev-btn--block" loading={false}>
             {mode === 'customer' ? 'Lihat pesanan' : 'Masuk'}
           </Button>
+          {mode === 'staff' && passkeySupported() && hasLocalPasskey() && (
+            <Button
+              variant="secondary"
+              className="ev-btn--block"
+              icon={mdiFingerprint}
+              onClick={submitPasskey}
+            >
+              Masuk dengan sidik jari / PIN
+            </Button>
+          )}
           {mode === 'customer' && (
             <Button
               variant="secondary"

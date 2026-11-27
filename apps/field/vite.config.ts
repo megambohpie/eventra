@@ -15,6 +15,8 @@ export default defineConfig(({ command }) => ({
     port: 5175,
     strictPort: true,
     host: true,
+    // Dev: izinkan akses lewat domain tunnel HTTPS (login sidik jari/PIN butuh domain, bukan IP).
+    allowedHosts: true,
     proxy: { '/api': { target: 'http://localhost:3000', changeOrigin: true } },
   },
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },

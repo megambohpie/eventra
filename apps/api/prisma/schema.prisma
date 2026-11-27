@@ -60,6 +60,7 @@ model User {
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   refreshTokens       RefreshToken[]
+  passkeys            Passkey[]
   passwordResetTokens PasswordResetToken[]
   assetEvents         AssetStatusEvent[]
   receipts            StockReceipt[]
@@ -1212,4 +1213,22 @@ model OrderExtension {
 
   @@index([orderId, createdAt])
   @@map("order_extensions")
+}
+
+// Passkey (WebAuthn) untuk login cepat sidik jari/PIN perangkat. Hanya kunci publik yang disimpan.
+model Passkey {
+  id           String    @id @default(uuid()) @db.Uuid
+  userId       String    @map("user_id") @db.Uuid
+  credentialId String    @unique @map("credential_id")
+  publicKey    Bytes     @map("public_key")
+  alg          Int
+  counter      BigInt    @default(0)
+  label        String
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  lastUsedAt   DateTime? @map("last_used_at") @db.Timestamptz(3)
+  revokedAt    DateTime? @map("revoked_at") @db.Timestamptz(3)
+  user         User      @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@map("passkeys")
 }

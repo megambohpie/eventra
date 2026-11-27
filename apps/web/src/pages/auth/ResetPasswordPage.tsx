@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { mdiKeyOutline, mdiLockOutline, mdiLockReset } from '@mdi/js';
+import { mdiKeyOutline, mdiLockReset } from '@mdi/js';
 import { useTranslation } from 'react-i18next';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { confirmPasswordReset } from '@eventra/api-client';
@@ -8,6 +8,7 @@ import { AuthCard } from '@/components/auth/AuthCard';
 import { Button } from '@/components/ui/Button';
 import { FormField } from '@/components/ui/FormField';
 import { Icon } from '@/components/ui/Icon';
+import { PasswordInput } from '@/components/ui/PasswordInput';
 import { notify } from '@/lib/notifications';
 
 export function ResetPasswordPage() {
@@ -41,17 +42,14 @@ export function ResetPasswordPage() {
         </label>
       </FormField>
       <FormField label={t('auth.newPassword')}>
-        <label className="input ev-control">
-          <Icon path={mdiLockOutline} className="ev-input-icon" />
-          <input
-            type="password"
-            autoComplete="new-password"
-            minLength={8}
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </label>
+        <PasswordInput
+          lockIcon
+          autoComplete="new-password"
+          minLength={8}
+          required
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
       </FormField>
       <Button
         type="submit"
