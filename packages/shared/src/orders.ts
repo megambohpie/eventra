@@ -59,6 +59,12 @@ export const CANCELLABLE_ORDER_STATUSES: readonly OrderStatus[] = [
   'SCHEDULED',
 ];
 
+/**
+ * Barang sudah keluar gudang: pembatalan hanya dicatat. Pesanan menjadi CANCELLED dan stok kembali
+ * setelah semua barang diterima gudang.
+ */
+export const CANCEL_AFTER_RETURN_STATUSES: readonly OrderStatus[] = ['IN_PROGRESS', 'ISSUE'];
+
 /** Status yang mengubah stok: pembatalan di sini memerlukan `order.approve`. */
 export const ALLOCATED_ORDER_STATUSES: readonly OrderStatus[] = [
   'AWAITING_PAYMENT',
@@ -355,6 +361,8 @@ export interface OrderSummaryDto {
   depositOverride: number | null;
   /** Waktu pesanan batal otomatis karena barang tidak keluar sampai batas; deposit hangus. null = bukan no-show. */
   noShowAt: string | null;
+  /** Terisi bila batal diminta saat barang di luar dan barang belum semuanya kembali. */
+  cancelRequestedAt: string | null;
   /** True bila pengguna tidak punya `order.price.read`: semua nominal harga dikosongkan (0). */
   pricesHidden: boolean;
   holdExpiresAt: string | null;

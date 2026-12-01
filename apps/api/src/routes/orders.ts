@@ -2,6 +2,7 @@ import { Router, type Request } from 'express';
 import type { Prisma, PrismaClient } from '@prisma/client';
 import {
   ALLOCATED_ORDER_STATUSES,
+  CANCEL_AFTER_RETURN_STATUSES,
   CANCELLABLE_ORDER_STATUSES,
   DEFAULT_HOLD_MINUTES,
   INTERNAL_ONLY_PIC_ROLES,
@@ -18,6 +19,7 @@ import {
   orderExtendSchema,
   orderExtensionPreviewQuerySchema,
   orderNoteSchema,
+  orderCancelSchema,
   orderConfirmSchema,
   picInputSchema,
   quoteInputSchema,
@@ -45,7 +47,14 @@ import {
   type PlanComponent,
 } from '../orders/availability';
 import { cancelPickList, lockOrderPickLists } from '../warehouse/service';
-import { issueInvoiceForOrder, recordPayment, voidInvoicesForOrder } from '../finance/service';
+import {
+  closeInvoicesForCancellation,
+  issueInvoiceForOrder,
+  lockOrderInvoices,
+  moneyOf,
+  recordOrderRefund,
+  recordPayment,
+} from '../finance/service';
 import { createPickListForOrder } from '../warehouse/service';
 import {
   claimTransition,
@@ -531,10 +540,14 @@ export function ordersRouter(db: PrismaClient): Router {
     res.json({ data: await respond(id, req) });
   });
 
-  /** Batal: stok dilepas segera. Pesanan yang sudah menahan stok hanya dapat dibatalkan `order.approve`. */
+  /**
+   * Batal: stok dilepas segera. Pesanan yang sudah menahan stok hanya dapat dibatalkan
+   * `order.approve`. Bila sudah ada uang masuk, wajib diputuskan: hangus (`refund.amount` 0) atau
+   * dikembalikan sebagian; sisa tagihan dianggap lunas.
+   */
   router.post('/orders/:id/cancel', requireCapability('order.write'), async (req, res) => {
     const id = parseId(req.params.id);
-    const { note } = orderNoteSchema.parse(req.body ?? {});
+    const { note, refund } = orderCancelSchema.parse(req.body ?? {});
     const user = currentUser(req);
     await db.$transaction(async (tx) => {
       const order = await loadOrder(tx, id);
@@ -546,10 +559,33 @@ export function ordersRouter(db: PrismaClient): Router {
       }
       // Kunci pick list dulu (urutan kunci sama dengan scan) lalu lepas aset yang sudah dipilih.
       await lockOrderPickLists(tx, id);
-      const from = await claimTransition(tx, id, CANCELLABLE_ORDER_STATUSES, 'CANCELLED', {
-        holdExpiresAt: null,
+      // Dibaca ulang setelah terkunci: checkout bisa terjadi di antaranya.
+      const current = await tx.order.findUniqueOrThrow({
+        where: { id },
+        select: { status: true, cancelRequestedAt: true },
       });
-      const released = await releaseAllocations(tx, id, new Date());
+      // Barang masih di luar: status dan stok tidak berubah sampai semua barang kembali.
+      const awaitingReturn = CANCEL_AFTER_RETURN_STATUSES.includes(current.status);
+      let from: OrderStatus = current.status;
+      let released = 0;
+      if (awaitingReturn) {
+        const claimed = await tx.order.updateMany({
+          where: { id, status: current.status, cancelRequestedAt: null },
+          data: { cancelRequestedAt: new Date() },
+        });
+        if (claimed.count === 0) {
+          throw new HttpError(
+            409,
+            'CANCEL_ALREADY_REQUESTED',
+            'Pembatalan sudah dicatat; menunggu barang kembali',
+          );
+        }
+      } else {
+        from = await claimTransition(tx, id, CANCELLABLE_ORDER_STATUSES, 'CANCELLED', {
+          holdExpiresAt: null,
+        });
+        released = await releaseAllocations(tx, id, new Date());
+      }
       const activePicks = await tx.pickList.findMany({
         where: { orderId: id, status: { in: ['OPEN', 'VERIFIED'] } },
         select: { id: true },
@@ -557,14 +593,50 @@ export function ordersRouter(db: PrismaClient): Router {
       for (const p of activePicks) {
         await cancelPickList(tx, p.id, user.id, 'Pesanan dibatalkan');
       }
-      await voidInvoicesForOrder(tx, id, user.id, 'Pesanan dibatalkan', true);
-      await recordStatus(tx, id, from, 'CANCELLED', user.id, note);
+      const money = moneyOf(await lockOrderInvoices(tx, id));
+      if (money.pending > 0) {
+        throw new HttpError(
+          409,
+          'PAYMENT_PENDING',
+          'Ada pembayaran menunggu konfirmasi; konfirmasi atau tolak terlebih dahulu',
+        );
+      }
+      if (money.paid > 0) {
+        if (!hasCapability(user.role, 'finance.write')) {
+          throw new HttpError(403, 'FORBIDDEN', 'Tidak berwenang memutuskan pengembalian uang');
+        }
+        if (!refund) {
+          throw new HttpError(
+            409,
+            'REFUND_DECISION_REQUIRED',
+            'Pesanan sudah dibayar; tentukan uang hangus atau dikembalikan sebagian',
+          );
+        }
+      }
+      await closeInvoicesForCancellation(tx, id, user.id, 'Pesanan dibatalkan');
+      if (refund && refund.amount > 0) await recordOrderRefund(tx, req, id, refund, user.id);
+      const to: OrderStatus = awaitingReturn ? from : 'CANCELLED';
+      const label = awaitingReturn ? 'Pembatalan dicatat; menunggu barang kembali' : null;
+      await recordStatus(
+        tx,
+        id,
+        from,
+        to,
+        user.id,
+        [label, note].filter(Boolean).join(': ') || undefined,
+      );
       await writeAudit(tx, req, {
-        action: 'order.cancel',
+        action: awaitingReturn ? 'order.cancel_request' : 'order.cancel',
         entity: 'order',
         entityId: id,
         before: { status: from },
-        after: { status: 'CANCELLED', releasedAllocations: released, note },
+        after: {
+          status: to,
+          releasedAllocations: released,
+          note,
+          paid: money.paid,
+          refunded: refund?.amount ?? 0,
+        },
       });
     });
     res.json({ data: await respond(id, req) });

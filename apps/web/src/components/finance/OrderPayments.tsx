@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { mdiCash } from '@mdi/js';
+import { mdiCash, mdiCashRefund } from '@mdi/js';
 import { useTranslation } from 'react-i18next';
 import { Link } from 'react-router-dom';
 import { getInvoice, listInvoices } from '@eventra/api-client';
@@ -8,6 +8,7 @@ import { api } from '@/api';
 import { useAuth } from '@/auth/AuthProvider';
 import { InvoiceStateBadge, PaymentStatusBadge } from '@/components/finance/badges';
 import { PaymentModal } from '@/components/finance/InvoiceModals';
+import { RefundModal } from '@/components/orders/CancelOrderModals';
 import { Button } from '@/components/ui/Button';
 import { PageCard, PageHeader } from '@/components/ui/PageCard';
 import { useResource } from '@/hooks/useResource';
@@ -25,10 +26,20 @@ async function loadOrderInvoices(orderId: string): Promise<InvoiceDto[]> {
  * dan riwayatnya. Koreksi (void/konfirmasi) dilakukan di halaman invoice. `version` berubah bila
  * pesanan berubah sehingga data dimuat ulang.
  */
-export function OrderPayments({ orderId, version }: { orderId: string; version: string }) {
+export function OrderPayments({
+  orderId,
+  version,
+  cancelled,
+}: {
+  orderId: string;
+  version: string;
+  /** Pesanan batal: tampilkan pengembalian dan sisa tagihan yang ditutup. */
+  cancelled: boolean;
+}) {
   const { t } = useTranslation();
   const { can } = useAuth();
   const [paying, setPaying] = useState<InvoiceDto | null>(null);
+  const [refunding, setRefunding] = useState(false);
   const { data, reload } = useResource(
     () => loadOrderInvoices(orderId),
     `order-payments-${orderId}-${version}`,
@@ -46,10 +57,28 @@ export function OrderPayments({ orderId, version }: { orderId: string; version: 
     [t('finance.paid'), sum((i) => i.paid)],
     [t('finance.outstanding'), sum((i) => i.outstanding)],
   ];
+  const refunded = sum((i) => i.refunded);
+  const writtenOff = sum((i) => i.writtenOff);
+  if (cancelled) {
+    summary.push([t('finance.refundedTotal'), refunded], [t('finance.writtenOff'), writtenOff]);
+  }
+  // Pengembalian harus tetap lebih kecil dari uang yang diterima.
+  const maxRefund = Math.max(0, sum((i) => i.paid) - refunded - 1);
 
   return (
     <PageCard>
-      <PageHeader title={t('finance.payments')} />
+      <PageHeader title={t('finance.payments')}>
+        {cancelled && can('finance.write') && maxRefund > 0 && (
+          <Button
+            size="sm"
+            variant="secondary"
+            icon={mdiCashRefund}
+            onClick={() => setRefunding(true)}
+          >
+            {t('orders.cancel.refundTitle')}
+          </Button>
+        )}
+      </PageHeader>
       <dl className="ev-dl">
         {summary.map(([label, value]) => (
           <div key={label} className="ev-dl__row">
@@ -149,6 +178,14 @@ export function OrderPayments({ orderId, version }: { orderId: string; version: 
         </table>
       </div>
 
+      {refunding && (
+        <RefundModal
+          orderId={orderId}
+          max={maxRefund}
+          onClose={() => setRefunding(false)}
+          onDone={reload}
+        />
+      )}
       {paying && (
         <PaymentModal invoice={paying} onClose={() => setPaying(null)} onChanged={reload} />
       )}

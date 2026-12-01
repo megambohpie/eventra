@@ -220,6 +220,8 @@ export async function buildInvoicePdf(input: InvoicePdfInput): Promise<Buffer> {
   amountRow('Total tagihan', fmtRp(inv.total));
   amountRow('Sudah diterima', fmtRp(inv.paid));
   if (inv.pending > 0) amountRow('Menunggu konfirmasi', fmtRp(inv.pending));
+  if (inv.refunded > 0) amountRow('Dikembalikan', fmtRp(inv.refunded));
+  if (inv.settledAt) amountRow('Sisa ditutup (pesanan batal)', fmtRp(inv.writtenOff));
   amountRow('Sisa tagihan (piutang)', fmtRp(inv.outstanding), true);
   if (inv.outstanding > 0) {
     doc.moveDown(0.2);

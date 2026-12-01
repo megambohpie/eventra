@@ -18,7 +18,10 @@ import type {
   OrderDto,
   OrderInput,
   OrderListQuery,
+  InvoiceDto,
+  OrderCancelInput,
   OrderNoteInput,
+  OrderRefundInput,
   OrderPicDto,
   OrderSummaryDto,
   Page,
@@ -61,8 +64,10 @@ export const confirmOrder = async (c: AxiosInstance, id: string, input: OrderCon
   (await c.post<Envelope<OrderDto>>(`/orders/${id}/confirm`, input)).data.data;
 export const rejectOrder = async (c: AxiosInstance, id: string, input: OrderNoteInput = {}) =>
   (await c.post<Envelope<OrderDto>>(`/orders/${id}/reject`, input)).data.data;
-export const cancelOrder = async (c: AxiosInstance, id: string, input: OrderNoteInput = {}) =>
+export const cancelOrder = async (c: AxiosInstance, id: string, input: OrderCancelInput = {}) =>
   (await c.post<Envelope<OrderDto>>(`/orders/${id}/cancel`, input)).data.data;
+export const addOrderRefund = async (c: AxiosInstance, id: string, input: OrderRefundInput) =>
+  (await c.post<Envelope<InvoiceDto[]>>(`/orders/${id}/refunds`, input)).data.data;
 export const scheduleOrder = async (c: AxiosInstance, id: string) =>
   (await c.post<Envelope<OrderDto>>(`/orders/${id}/schedule`)).data.data;
 

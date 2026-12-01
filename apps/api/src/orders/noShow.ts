@@ -1,7 +1,7 @@
 import type { Prisma, PrismaClient } from '@prisma/client';
 import { HttpError } from '../errors';
 import { cancelPickList, lockOrderPickLists } from '../warehouse/service';
-import { voidInvoicesForOrder } from '../finance/service';
+import { closeInvoicesForCancellation } from '../finance/service';
 import { releaseAllocations } from './availability';
 import { claimTransition, recordStatus } from './service';
 
@@ -20,12 +20,12 @@ export const pickupDeadlinePassed = (startDate: Date, now = new Date()): boolean
   now.getTime() >= pickupDeadline(startDate).getTime();
 
 export const NO_SHOW_NOTE =
-  'Barang tidak keluar sampai batas (akhir hari sewa pertama); pesanan batal otomatis, deposit hangus';
+  'Barang tidak keluar sampai batas (akhir hari sewa pertama); pesanan batal otomatis, uang yang sudah dibayar hangus dan sisa tagihan dianggap lunas';
 
 /**
  * Batalkan pesanan tidak diambil: stok dilepas, pick list aktif dibatalkan (aset kembali tersedia),
- * `noShowAt` dicatat sehingga deposit tidak dapat diminta kembali. Atomik dan aman dipanggil
- * berulang; mengembalikan true hanya bila pesanan benar-benar dibatalkan oleh pemanggilan ini.
+ * tagihan ditutup (dianggap lunas; uang masuk hangus kecuali admin mencatat pengembalian
+ * sebagian). Atomik dan aman dipanggil berulang; mengembalikan true hanya bila pesanan benar-benar dibatalkan oleh pemanggilan ini.
  */
 export async function markNoShow(db: PrismaClient, id: string, now = new Date()): Promise<boolean> {
   return db.$transaction(async (tx: Prisma.TransactionClient) => {
@@ -57,8 +57,7 @@ export async function markNoShow(db: PrismaClient, id: string, now = new Date())
       select: { id: true },
     });
     for (const p of picks) await cancelPickList(tx, p.id, null, 'Pesanan tidak diambil');
-    // Deposit hangus: invoice yang sudah ada pembayaran dibiarkan; yang belum dibayar dibatalkan.
-    await voidInvoicesForOrder(tx, id, null, 'Pesanan tidak diambil (no-show)', false);
+    await closeInvoicesForCancellation(tx, id, null, 'Pesanan tidak diambil (no-show)');
     await recordStatus(tx, id, from, 'CANCELLED', null, NO_SHOW_NOTE);
     await tx.auditLog.create({
       data: {

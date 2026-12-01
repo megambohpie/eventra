@@ -489,6 +489,8 @@ model Order {
   // Deposit hasil negosiasi (menggantikan jumlah deposit per unit); null = deposit default. `depositTotal` = nilai ini bila terisi.
   depositOverride BigInt?          @map("deposit_override")
   // Waktu pesanan dibatalkan otomatis karena barang tidak keluar sampai batas (akhir hari sewa pertama); deposit hangus.
+  // Dibatalkan saat barang masih di luar: menjadi CANCELLED setelah semua barang kembali.
+  cancelRequestedAt DateTime? @map("cancel_requested_at") @db.Timestamptz(3)
   noShowAt        DateTime?        @map("no_show_at") @db.Timestamptz(3)
   // Izin Owner mengeluarkan barang tanpa DP minimum (alasan wajib; juga tercatat di audit).
   dpWaivedAt      DateTime?        @map("dp_waived_at") @db.Timestamptz(3)
@@ -1103,6 +1105,9 @@ model Invoice {
   issuedAt      DateTime      @default(now()) @map("issued_at") @db.Timestamptz(3)
   voidedAt      DateTime?     @map("voided_at") @db.Timestamptz(3)
   voidReason    String?       @map("void_reason")
+  // Pesanan batal tetapi sudah ada uang masuk: sisa tagihan ditutup (dianggap lunas).
+  settledAt     DateTime?     @map("settled_at") @db.Timestamptz(3)
+  settleReason  String?       @map("settle_reason")
   createdBy     String?       @map("created_by") @db.Uuid
   createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
@@ -1111,6 +1116,7 @@ model Invoice {
   lateFee   LateFee?
   payments  Payment[]
   reminders InvoiceReminder[]
+  refunds   Refund[]
 
   @@index([orderId])
   @@index([status, dueDate])
@@ -1140,6 +1146,24 @@ model Payment {
   @@index([invoiceId, status])
   @@index([status, paidAt])
   @@map("payments")
+}
+
+// Uang yang dikembalikan ke penyewa saat pesanan batal. Append-only (trigger di migrasi).
+model Refund {
+  id         String        @id @default(uuid()) @db.Uuid
+  invoiceId  String        @map("invoice_id") @db.Uuid
+  method     PaymentMethod
+  amount     BigInt
+  reference  String?
+  note       String?
+  recordedBy String?       @map("recorded_by") @db.Uuid
+  createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id])
+
+  @@index([invoiceId])
+  @@index([createdAt])
+  @@map("refunds")
 }
 
 model InvoiceReminder {

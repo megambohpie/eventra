@@ -115,7 +115,13 @@ export function FinancePage() {
                 <StatTile
                   title={t('finance.report.rentReceived')}
                   value={formatRupiah(r.rentReceived)}
-                  hint={t('finance.report.rentReceivedHint')}
+                  hint={
+                    r.refunded > 0
+                      ? t('finance.report.rentReceivedNetHint', {
+                          amount: formatRupiah(r.refunded),
+                        })
+                      : t('finance.report.rentReceivedHint')
+                  }
                 />
                 <StatTile
                   title={t('finance.report.depositReceived')}
@@ -150,7 +156,7 @@ export function FinancePage() {
                         <td className="ev-cell--bar">
                           <progress
                             className="progress progress-primary"
-                            value={p.rentReceived}
+                            value={Math.max(0, p.rentReceived)}
                             max={peak}
                             aria-hidden
                           />

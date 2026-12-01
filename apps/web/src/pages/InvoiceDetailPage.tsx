@@ -89,6 +89,12 @@ export function InvoiceDetailPage() {
     [t('finance.paid'), formatRupiah(inv.paid)],
     [t('finance.pending'), formatRupiah(inv.pending)],
     [t('finance.outstanding'), formatRupiah(inv.outstanding)],
+    ...(inv.settledAt
+      ? ([
+          [t('finance.writtenOff'), formatRupiah(inv.writtenOff)],
+          [t('finance.refundedTotal'), formatRupiah(inv.refunded)],
+        ] as [string, string][])
+      : []),
     [t('finance.note'), inv.note ?? '-'],
   ];
 
@@ -119,6 +125,12 @@ export function InvoiceDetailPage() {
         </div>
         {inv.voidReason && (
           <p className="ev-hint">{t('finance.voidedBecause', { reason: inv.voidReason })}</p>
+        )}
+
+        {inv.settledAt && (
+          <p className="ev-hint">
+            {t('finance.settledBecause', { reason: inv.settleReason ?? '-' })}
+          </p>
         )}
 
         <dl className="ev-dl">
@@ -251,6 +263,26 @@ export function InvoiceDetailPage() {
           </table>
         </div>
       </PageCard>
+
+      {inv.refunds.length > 0 && (
+        <PageCard>
+          <h2 className="ev-section-title">{t('finance.refunds')}</h2>
+          <ul className="ev-timeline">
+            {inv.refunds.map((r) => (
+              <li key={r.id} className="ev-timeline__item">
+                <p className="ev-timeline__title">
+                  {formatRupiah(r.amount)} · {t(`finance.methods.${r.method}`)}
+                </p>
+                {r.reference && <p className="ev-timeline__text">{r.reference}</p>}
+                <p className="ev-table__hint">
+                  {formatDateTime(r.createdAt)}
+                  {r.recordedBy ? ` · ${t('finance.recordedBy', { name: r.recordedBy })}` : ''}
+                </p>
+              </li>
+            ))}
+          </ul>
+        </PageCard>
+      )}
 
       <PageCard>
         <h2 className="ev-section-title">{t('finance.reminders')}</h2>

@@ -2,8 +2,10 @@ import { useState } from 'react';
 import { mdiCalendarPlus, mdiCancel, mdiCheckCircle, mdiPencil, mdiPlus, mdiSend } from '@mdi/js';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
-import { cancelOrder, deleteOrderPic, getOrder, listUsers, submitOrder } from '@eventra/api-client';
+import { deleteOrderPic, getOrder, listUsers, submitOrder } from '@eventra/api-client';
 import {
+  CANCEL_AFTER_RETURN_STATUSES,
+  CANCELLABLE_ORDER_STATUSES,
   EXTENDABLE_ORDER_STATUSES,
   PIC_ROLES,
   SINGLE_PIC_ROLES,
@@ -15,9 +17,9 @@ import { useAuth } from '@/auth/AuthProvider';
 import { LateFeePanel } from '@/components/finance/LateFeePanel';
 import { OrderPayments } from '@/components/finance/OrderPayments';
 import { ApproveOrderModal } from '@/components/orders/ApproveOrderModal';
+import { CancelOrderModal } from '@/components/orders/CancelOrderModals';
 import { ExtendOrderModal } from '@/components/orders/ExtendOrderModal';
 import { ExtensionHistory } from '@/components/orders/ExtensionHistory';
-import { OrderNoteModal } from '@/components/orders/OrderNoteModal';
 import { OrderStatusBadge } from '@/components/orders/OrderStatusBadge';
 import { PicModal } from '@/components/orders/PicModal';
 import { Badge } from '@/components/ui/Badge';
@@ -107,6 +109,12 @@ export function OrderDetailPage() {
           )}
         </div>
 
+        {order.cancelRequestedAt && s !== 'CANCELLED' && (
+          <div role="alert" className="alert alert-warning ev-notice">
+            <span>{t('orders.cancel.awaitingReturn')}</span>
+          </div>
+        )}
+
         {order.noShowAt && (
           <div role="alert" className="alert alert-error ev-notice">
             <span>{t('orders.pricing.noShow')}</span>
@@ -160,7 +168,7 @@ export function OrderDetailPage() {
                 {t('orders.actions.warehouse')}
               </Link>
             )}
-          {canApprove && EXTENDABLE_ORDER_STATUSES.includes(s) && (
+          {canApprove && !order.cancelRequestedAt && EXTENDABLE_ORDER_STATUSES.includes(s) && (
             <Button
               size="sm"
               variant="secondary"
@@ -171,14 +179,8 @@ export function OrderDetailPage() {
             </Button>
           )}
           {canWrite &&
-            [
-              'DRAFT',
-              'PENDING_REVIEW',
-              'QUOTED',
-              'AWAITING_PAYMENT',
-              'CONFIRMED',
-              'SCHEDULED',
-            ].includes(s) &&
+            !order.cancelRequestedAt &&
+            [...CANCELLABLE_ORDER_STATUSES, ...CANCEL_AFTER_RETURN_STATUSES].includes(s) &&
             (canApprove || ['DRAFT', 'PENDING_REVIEW', 'QUOTED'].includes(s)) && (
               <Button
                 size="sm"
@@ -298,7 +300,11 @@ export function OrderDetailPage() {
       </PageCard>
 
       {can('finance.read') && (
-        <OrderPayments orderId={order.id} version={`${s}-${order.endDate}`} />
+        <OrderPayments
+          orderId={order.id}
+          version={`${s}-${order.endDate}`}
+          cancelled={s === 'CANCELLED' || order.cancelRequestedAt !== null}
+        />
       )}
 
       <PageCard>
@@ -433,14 +439,11 @@ export function OrderDetailPage() {
         <ExtendOrderModal order={order} onClose={closeDialog} onDone={reload} />
       )}
       {dialog === 'cancel' && (
-        <OrderNoteModal
-          title={t('orders.actions.cancel')}
-          confirmLabel={t('orders.actions.cancel')}
+        <CancelOrderModal
+          orderId={order.id}
+          awaitingReturn={CANCEL_AFTER_RETURN_STATUSES.includes(s)}
           onClose={closeDialog}
-          onConfirm={async ({ note }) => {
-            await run(() => cancelOrder(api, order.id, { note }))();
-            closeDialog();
-          }}
+          onDone={reload}
         />
       )}
       {typeof dialog === 'object' && dialog?.kind === 'pic' && (

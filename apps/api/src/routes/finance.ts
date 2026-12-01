@@ -8,6 +8,7 @@ import {
   invoiceVoidSchema,
   lateFeePolicySchema,
   lateFeeWaiveSchema,
+  orderRefundSchema,
   paymentCreateSchema,
   paymentReasonSchema,
   reminderInputSchema,
@@ -39,6 +40,7 @@ import {
   loadInvoice,
   lockInvoice,
   nextInvoiceNumber,
+  recordOrderRefund,
   recordPayment,
   recordReminder,
   settlePayment,
@@ -153,6 +155,9 @@ export function financeRouter(db: PrismaClient): Router {
     const id = await db.$transaction(async (tx) => {
       const order = await tx.order.findUnique({ where: { id: input.orderId } });
       if (!order) throw new HttpError(400, 'INVALID_REFERENCE', 'Pesanan tidak ditemukan');
+      if (order.cancelRequestedAt) {
+        throw new HttpError(409, 'ORDER_CANCEL_PENDING', 'Pesanan sedang dalam pembatalan');
+      }
       if (!(INVOICEABLE_ORDER_STATUSES as readonly string[]).includes(order.status)) {
         throw new HttpError(
           409,
@@ -405,6 +410,21 @@ export function financeRouter(db: PrismaClient): Router {
       const found = await tx.payment.findUnique({ where: { id } });
       if (!found) throw new HttpError(404, 'NOT_FOUND', 'Pembayaran tidak ditemukan');
       await lockInvoice(tx, found.invoiceId);
+      const money = await tx.invoice.findUniqueOrThrow({
+        where: { id: found.invoiceId },
+        include: { payments: true, refunds: true },
+      });
+      const refunded = money.refunds.reduce((n, r) => n + r.amount, 0n);
+      const remaining = money.payments
+        .filter((p) => p.status === 'SUCCEEDED' && p.id !== id)
+        .reduce((n, p) => n + p.amount, 0n);
+      if (refunded > 0n && remaining <= refunded) {
+        throw new HttpError(
+          409,
+          'PAYMENT_HAS_REFUND',
+          'Pembayaran tidak dapat dibatalkan karena sebagian uangnya sudah dikembalikan',
+        );
+      }
       const claimed = await tx.payment.updateMany({
         where: { id, status: { in: ['PENDING', 'SUCCEEDED'] } },
         data: { status: 'VOIDED', voidedAt: new Date(), voidReason: reason },
@@ -424,10 +444,44 @@ export function financeRouter(db: PrismaClient): Router {
     res.json({ data: await respond(invoiceId) });
   });
 
+  // ---------- Pengembalian uang pesanan batal ----------
+
+  /** Pengembalian sebagian setelah pesanan batal, termasuk no-show. */
+  router.post('/orders/:id/refunds', requireCapability('finance.write'), async (req, res) => {
+    const id = parseId(req.params.id);
+    const input = orderRefundSchema.parse(req.body);
+    const user = currentUser(req);
+    await db.$transaction(async (tx) => {
+      // Kunci baris pesanan agar dua pengembalian serentak tidak melewati batas.
+      const rows = await tx.$queryRaw<{ status: string; cancel_requested_at: Date | null }[]>`
+        SELECT status::text AS status, cancel_requested_at
+        FROM orders WHERE id = ${id}::uuid FOR UPDATE`;
+      if (!rows[0]) throw new HttpError(404, 'NOT_FOUND', 'Pesanan tidak ditemukan');
+      if (rows[0].status !== 'CANCELLED' && !rows[0].cancel_requested_at) {
+        throw new HttpError(
+          409,
+          'ORDER_NOT_CANCELLED',
+          'Pengembalian uang hanya untuk pesanan yang batal',
+        );
+      }
+      await recordOrderRefund(tx, req, id, input, user.id);
+    });
+    const invoices = await db.invoice.findMany({
+      where: { orderId: id, status: 'ISSUED' },
+      include: invoiceInclude,
+      orderBy: { issuedAt: 'asc' },
+    });
+    const data: InvoiceDto[] = await Promise.all(
+      invoices.map((row) => toInvoiceDto(db, row, today())),
+    );
+    res.status(201).json({ data });
+  });
+
   // ---------- Laporan ----------
 
   /**
-   * Pendapatan diterima = pembayaran sewa berstatus SUCCEEDED menurut tanggal diterima (UTC). Deposit
+   * Pendapatan diterima = pembayaran sewa berstatus SUCCEEDED menurut tanggal diterima (UTC)
+   * dikurangi pengembalian uang menurut tanggal pengembalian. Deposit
    * dilaporkan terpisah dan tidak pernah masuk pendapatan; tagihan belum dibayar tidak muncul di sini.
    */
   router.get('/reports/revenue', requireCapability('finance.read'), async (req, res) => {
@@ -445,7 +499,7 @@ export function financeRouter(db: PrismaClient): Router {
     const series = new Map<string, RevenuePointDto>(
       periods(q.from, q.to, q.groupBy).map((period) => [
         period,
-        { period, rentReceived: 0, depositReceived: 0, payments: 0 },
+        { period, rentReceived: 0, depositReceived: 0, refunded: 0, payments: 0 },
       ]),
     );
     const report: RevenueReportDto = {
@@ -454,6 +508,7 @@ export function financeRouter(db: PrismaClient): Router {
       groupBy: q.groupBy,
       rentReceived: 0,
       depositReceived: 0,
+      refunded: 0,
       payments: payments.length,
       latePayments: 0,
       latePaymentsAmount: 0,
@@ -473,6 +528,24 @@ export function financeRouter(db: PrismaClient): Router {
       if (isoDay(p.paidAt) > isoDay(p.invoice.dueDate)) {
         report.latePayments += 1;
         report.latePaymentsAmount += amount;
+      }
+    }
+    const refunds = await db.refund.findMany({
+      where: {
+        createdAt: {
+          gte: new Date(`${q.from}T00:00:00.000Z`),
+          lt: new Date(Date.parse(`${q.to}T00:00:00.000Z`) + DAY_MS),
+        },
+      },
+    });
+    for (const r of refunds) {
+      const amount = Number(r.amount);
+      report.refunded += amount;
+      report.rentReceived -= amount;
+      const point = series.get(periodOf(isoDay(r.createdAt), q.groupBy));
+      if (point) {
+        point.refunded += amount;
+        point.rentReceived -= amount;
       }
     }
     report.series = [...series.values()];

@@ -33,6 +33,7 @@ import {
   type ScanOutcomeDto,
 } from '@eventra/shared';
 import { writeAudit } from '../audit';
+import { releaseAllocations } from '../orders/availability';
 import { enforcePickupDeadline } from '../orders/noShow';
 import { currentUser, requireCapability } from '../auth/middleware';
 import { HttpError } from '../errors';
@@ -1036,8 +1037,13 @@ export function warehouseRouter(db: PrismaClient): Router {
           });
         }
         const missing = pick.items.filter((i) => i.status === 'MISSING').length + unresolved.length;
-        const target = missing === 0 ? 'COMPLETED' : 'ISSUE';
         const now = new Date();
+        // Pembatalan yang menunggu pengembalian baru berlaku setelah semua barang kembali.
+        const { cancelRequestedAt } = await tx.order.findUniqueOrThrow({
+          where: { id: pick.orderId },
+          select: { cancelRequestedAt: true },
+        });
+        const target = missing > 0 ? 'ISSUE' : cancelRequestedAt ? 'CANCELLED' : 'COMPLETED';
         await tx.pickList.update({
           where: { id },
           data: { status: missing === 0 ? 'RETURNED' : 'RETURN_ISSUE', returnedAt: now },
@@ -1051,6 +1057,7 @@ export function warehouseRouter(db: PrismaClient): Router {
         });
         if (orderStatus !== target) {
           const from = await claimTransition(tx, pick.orderId, ['IN_PROGRESS', 'ISSUE'], target);
+          if (target === 'CANCELLED') await releaseAllocations(tx, pick.orderId, now);
           await recordStatus(
             tx,
             pick.orderId,
@@ -1059,6 +1066,7 @@ export function warehouseRouter(db: PrismaClient): Router {
             user.id,
             [
               missing === 0 ? 'Semua aset kembali' : `Selisih ${missing} aset`,
+              target === 'CANCELLED' ? 'pesanan dibatalkan, stok kembali' : null,
               lostCounted.length > 0 ? `Barang hitung kurang: ${lostCounted.join(', ')}` : null,
             ]
               .filter(Boolean)

@@ -7,6 +7,8 @@ import {
   computeLateFee,
   lateFeePolicySchema,
   type paymentCreateSchema,
+  type orderRefundSchema,
+  type RefundDto,
   type InvoiceDto,
   type InvoiceSummaryDto,
   type LateFeeDto,
@@ -168,56 +170,130 @@ export async function issueInvoiceForOrder(
   return invoice.number;
 }
 
+/** Kunci lalu muat invoice aktif pesanan (urut id agar bebas deadlock). */
+export async function lockOrderInvoices(tx: Tx, orderId: string) {
+  const ids = await tx.invoice.findMany({
+    where: { orderId, status: 'ISSUED' },
+    select: { id: true },
+    orderBy: { id: 'asc' },
+  });
+  for (const { id } of ids) await lockInvoice(tx, id);
+  return tx.invoice.findMany({
+    where: { id: { in: ids.map((i) => i.id) }, status: 'ISSUED' },
+    include: { payments: true, refunds: true },
+    orderBy: { id: 'asc' },
+  });
+}
+
+type OrderInvoices = Awaited<ReturnType<typeof lockOrderInvoices>>;
+
+const sumAmounts = (rows: { amount: bigint }[]) => rows.reduce((n, r) => n + Number(r.amount), 0);
+
+/** Uang diterima, menunggu konfirmasi, dan sudah dikembalikan pada sekumpulan invoice. */
+export function moneyOf(invoices: OrderInvoices) {
+  const payments = invoices.flatMap((i) => i.payments);
+  return {
+    paid: sumAmounts(payments.filter((p) => p.status === 'SUCCEEDED')),
+    pending: sumAmounts(payments.filter((p) => p.status === 'PENDING')),
+    refunded: sumAmounts(invoices.flatMap((i) => i.refunds)),
+  };
+}
+
 /**
- * Batalkan (void) invoice aktif pesanan yang dibatalkan. Invoice yang sudah punya pembayaran aktif/pending
- * tidak diubah (uang sudah masuk; butuh koreksi pembayaran manual): `strict` melempar 409, selain itu dilewati.
+ * Tutup tagihan pesanan yang batal. Invoice tanpa uang masuk di-void; invoice yang sudah punya
+ * pembayaran diterima/menunggu ditandai selesai sehingga sisa tagihannya dianggap lunas (tidak
+ * menjadi piutang dan tidak diingatkan). Riwayat pembayaran tidak diubah.
  */
-export async function voidInvoicesForOrder(
+export async function closeInvoicesForCancellation(
   tx: Tx,
   orderId: string,
   actorId: string | null,
   reason: string,
-  strict: boolean,
-): Promise<number> {
-  const invoices = await tx.invoice.findMany({
-    where: { orderId, status: 'ISSUED' },
-    select: { id: true },
-  });
-  let voided = 0;
-  for (const { id } of invoices) {
-    await lockInvoice(tx, id);
-    const invoice = await tx.invoice.findUniqueOrThrow({
-      where: { id },
-      include: { payments: true },
-    });
-    if (invoice.status !== 'ISSUED') continue;
-    if (invoice.payments.some((p) => p.status === 'SUCCEEDED' || p.status === 'PENDING')) {
-      if (strict) {
-        throw new HttpError(
-          409,
-          'INVOICE_HAS_PAYMENTS',
-          `Invoice ${invoice.number} sudah memiliki pembayaran; batalkan (void) pembayarannya terlebih dahulu`,
-        );
-      }
-      continue;
-    }
+): Promise<void> {
+  for (const invoice of await lockOrderInvoices(tx, orderId)) {
+    if (invoice.settledAt) continue;
+    const keep = invoice.payments.some((p) => p.status === 'SUCCEEDED' || p.status === 'PENDING');
+    const now = new Date();
     await tx.invoice.update({
-      where: { id },
-      data: { status: 'VOID', voidedAt: new Date(), voidReason: reason },
+      where: { id: invoice.id },
+      data: keep
+        ? { settledAt: now, settleReason: reason }
+        : { status: 'VOID', voidedAt: now, voidReason: reason },
     });
+    const paid = sumAmounts(invoice.payments.filter((p) => p.status === 'SUCCEEDED'));
     await tx.auditLog.create({
       data: {
         actorId,
-        action: 'invoice.void',
+        action: keep ? 'invoice.settle' : 'invoice.void',
         entity: 'invoice',
-        entityId: id,
+        entityId: invoice.id,
         before: { status: 'ISSUED' },
-        after: { status: 'VOID', reason, auto: true },
+        after: keep
+          ? {
+              reason,
+              paid,
+              writtenOff: Math.max(0, num(invoice.rentAmount + invoice.depositAmount) - paid),
+              auto: true,
+            }
+          : { status: 'VOID', reason, auto: true },
       },
     });
-    voided += 1;
   }
-  return voided;
+}
+
+/**
+ * Catat pengembalian uang pesanan batal. Total pengembalian harus lebih kecil dari uang yang
+ * diterima (kebijakan: dikembalikan sebagian atau tidak sama sekali). Nominal dibagi ke invoice
+ * yang masih menyimpan uang.
+ */
+export async function recordOrderRefund(
+  tx: Tx,
+  req: Request,
+  orderId: string,
+  input: z.output<typeof orderRefundSchema>,
+  userId: string,
+): Promise<void> {
+  const invoices = await lockOrderInvoices(tx, orderId);
+  const money = moneyOf(invoices);
+  if (money.refunded + input.amount >= money.paid) {
+    const max = Math.max(0, money.paid - money.refunded - 1);
+    throw new HttpError(
+      409,
+      'REFUND_TOO_LARGE',
+      `Pengembalian hanya boleh sebagian dari uang yang diterima (maksimal ${max})`,
+    );
+  }
+  let rest = input.amount;
+  for (const invoice of invoices) {
+    const held =
+      sumAmounts(invoice.payments.filter((p) => p.status === 'SUCCEEDED')) -
+      sumAmounts(invoice.refunds);
+    const part = Math.min(rest, held);
+    if (part <= 0) continue;
+    const refund = await tx.refund.create({
+      data: {
+        invoiceId: invoice.id,
+        method: input.method ?? 'OTHER',
+        amount: BigInt(part),
+        reference: input.reference ?? null,
+        note: input.note ?? null,
+        recordedBy: userId,
+      },
+    });
+    await writeAudit(tx, req, {
+      action: 'refund.create',
+      entity: 'refund',
+      entityId: refund.id,
+      after: {
+        invoiceNumber: invoice.number,
+        method: refund.method,
+        amount: refund.amount,
+        reference: refund.reference,
+      },
+    });
+    rest -= part;
+    if (rest === 0) break;
+  }
 }
 
 /** Kunci baris invoice agar pembayaran/pembatalan serentak tidak melewati batas tagihan. */
@@ -230,6 +306,7 @@ export async function lockInvoice(tx: Tx, id: string): Promise<void> {
 export const invoiceInclude = {
   order: { select: { number: true, customer: { select: { name: true } } } },
   payments: { orderBy: { createdAt: 'asc' } },
+  refunds: { orderBy: { createdAt: 'asc' } },
 } satisfies Prisma.InvoiceInclude;
 
 export type InvoiceRow = Prisma.InvoiceGetPayload<{ include: typeof invoiceInclude }>;
@@ -258,6 +335,8 @@ export function balanceOf(row: InvoiceRow, today: string) {
     dueDate: isoDay(row.dueDate),
     today,
     voided: row.status === 'VOID',
+    settled: row.settledAt !== null,
+    refunded: sumAmounts(row.refunds),
   });
 }
 
@@ -285,6 +364,9 @@ export function toInvoiceSummary(row: InvoiceRow, today: string): InvoiceSummary
     dueDate: isoDay(row.dueDate),
     overdueDays: b.overdueDays,
     issuedAt: row.issuedAt.toISOString(),
+    refunded: b.refunded,
+    writtenOff: b.writtenOff,
+    settledAt: row.settledAt?.toISOString() ?? null,
   };
 }
 
@@ -296,6 +378,7 @@ export async function toInvoiceDto(db: Db, row: InvoiceRow, today: string): Prom
   });
   const names = await userNames(db, [
     ...row.payments.flatMap((p) => [p.recordedBy, p.confirmedBy]),
+    ...row.refunds.map((r) => r.recordedBy),
     ...reminders.map((r) => r.createdBy),
   ]);
   const name = (id: string | null) => (id ? (names.get(id) ?? null) : null);
@@ -322,7 +405,17 @@ export async function toInvoiceDto(db: Db, row: InvoiceRow, today: string): Prom
     note: row.note,
     voidedAt: row.voidedAt?.toISOString() ?? null,
     voidReason: row.voidReason,
+    settleReason: row.settleReason,
     payments,
+    refunds: row.refunds.map((r): RefundDto => ({
+      id: r.id,
+      method: r.method,
+      amount: Number(r.amount),
+      reference: r.reference,
+      note: r.note,
+      recordedBy: name(r.recordedBy),
+      createdAt: r.createdAt.toISOString(),
+    })),
     reminders: reminders.map((r) => ({
       id: r.id,
       kind: r.kind,

@@ -50,6 +50,7 @@ export function toSummaryDto(o: SummaryRow, showPrices: boolean): OrderSummaryDt
     lumpTotal: showPrices && o.lumpTotal != null ? Number(o.lumpTotal) : null,
     depositOverride: showPrices && o.depositOverride != null ? Number(o.depositOverride) : null,
     noShowAt: o.noShowAt?.toISOString() ?? null,
+    cancelRequestedAt: o.cancelRequestedAt?.toISOString() ?? null,
     pricesHidden: !showPrices,
     holdExpiresAt: o.holdExpiresAt?.toISOString() ?? null,
     createdAt: o.createdAt.toISOString(),

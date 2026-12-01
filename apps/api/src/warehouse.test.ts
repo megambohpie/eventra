@@ -706,6 +706,39 @@ describe('Fase 04 — gudang, scan, dokumen serah-terima', () => {
     ).toBeTruthy();
   });
 
+  it('batal setelah keluar: stok kembali hanya setelah semua barang diterima gudang', async () => {
+    const c = await setup();
+    const { product, assets } = await seedProduct('Speaker', 2);
+    const [a1, a2] = assets;
+    if (!a1 || !a2) throw new Error('seed');
+    const { order: o, pick } = await dispatched(c, product.id, assets, 2);
+    const held = () =>
+      db.stockAllocation.count({ where: { orderId: o.id, status: { in: ['HOLD', 'CONFIRMED'] } } });
+    const send = (path: string, body: object, as = c.warehouse) =>
+      request(c.app).post(`${V1}${path}`).set(auth(as)).send(body);
+    const status = async () => (await db.order.findUniqueOrThrow({ where: { id: o.id } })).status;
+
+    const cancel = await send(`/orders/${o.id}/cancel`, {}, c.admin);
+    expect(cancel.status).toBe(200);
+    expect(await status()).toBe('IN_PROGRESS');
+    expect(await held()).toBeGreaterThan(0);
+
+    // Baru satu barang kembali: pesanan bermasalah, stok tetap ditahan.
+    const back = (qrToken: string) =>
+      send(`/pick-lists/${pick.id}/return/scan`, { qrToken, condition: 'GOOD' });
+    expect((await back(a1.qrToken)).status).toBe(200);
+    const partial = await send(`/pick-lists/${pick.id}/return/complete`, { acceptMissing: true });
+    expect(partial.status).toBe(200);
+    expect(await status()).toBe('ISSUE');
+    expect(await held()).toBeGreaterThan(0);
+
+    // Sisanya menyusul: pesanan batal dan stok kembali.
+    expect((await back(a2.qrToken)).status).toBe(200);
+    expect((await send(`/pick-lists/${pick.id}/return/complete`, {})).status).toBe(200);
+    expect(await status()).toBe('CANCELLED');
+    expect(await held()).toBe(0);
+  });
+
   it('checkout butuh pesanan SCHEDULED', async () => {
     const c = await setup();
     const { product, assets } = await seedProduct('Speaker', 1);
@@ -728,7 +761,7 @@ describe('Fase 04 — gudang, scan, dokumen serah-terima', () => {
     expect(out.status).toBe(200); // pesanan terkonfirmasi langsung boleh keluar (tanpa jadwal)
   });
 
-  it('batas keluar = akhir hari sewa pertama (24:00 WIB): lewat batas → batal otomatis, deposit hangus, gudang diblokir', async () => {
+  it('batas keluar = akhir hari sewa pertama (24:00 WIB): lewat batas → batal otomatis, tagihan ditutup, gudang diblokir', async () => {
     // Batas untuk sewa 16 Nov = 16 Nov 24:00 WIB = 16 Nov 17:00 UTC.
     expect(pickupDeadline(new Date('2026-11-16T00:00:00Z')).toISOString()).toBe(
       '2026-11-16T17:00:00.000Z',
@@ -753,7 +786,7 @@ describe('Fase 04 — gudang, scan, dokumen serah-terima', () => {
     const after = await get();
     expect(after.status).toBe('CANCELLED');
     expect(after.noShowAt).not.toBeNull();
-    expect(after.history.at(-1)?.note).toContain('deposit hangus');
+    expect(after.history.at(-1)?.note).toContain('dianggap lunas');
     // Pick list dibatalkan dan aset yang sudah dipilih kembali tersedia.
     expect((await getPick(c, pick.id)).status).toBe('CANCELLED');
     expect((await db.asset.findUniqueOrThrow({ where: { id: a1.id } })).status).toBe('AVAILABLE');

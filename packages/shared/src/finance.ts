@@ -88,6 +88,10 @@ export interface InvoiceBalanceInput {
   /** Tanggal hari ini `YYYY-MM-DD` (UTC). */
   today: string;
   voided: boolean;
+  /** Pesanan batal: sisa tagihan ditutup (dianggap lunas). */
+  settled?: boolean;
+  /** Total uang yang dikembalikan ke penyewa. */
+  refunded?: number;
 }
 
 export interface InvoiceBalance {
@@ -101,6 +105,9 @@ export interface InvoiceBalance {
   /** Sisa yang masih boleh dibayar (sudah dikurangi pembayaran PENDING). */
   payableRent: number;
   payableDeposit: number;
+  refunded: number;
+  /** Sisa tagihan yang ditutup karena pesanan batal. */
+  writtenOff: number;
   paymentState: InvoicePaymentState;
   overdueDays: number;
 }
@@ -110,10 +117,12 @@ const utcDay = (value: string) => Date.parse(`${value}T00:00:00.000Z`);
 /** Hitung saldo invoice; satu-satunya sumber kebenaran piutang (backend dan test). */
 export function computeInvoiceBalance(i: InvoiceBalanceInput): InvoiceBalance {
   const total = i.rentAmount + i.depositAmount;
-  const outstandingRent = i.voided ? 0 : Math.max(0, i.rentAmount - i.paidRent);
-  const outstandingDeposit = i.voided ? 0 : Math.max(0, i.depositAmount - i.paidDeposit);
+  const closed = i.voided || Boolean(i.settled);
+  const outstandingRent = closed ? 0 : Math.max(0, i.rentAmount - i.paidRent);
+  const outstandingDeposit = closed ? 0 : Math.max(0, i.depositAmount - i.paidDeposit);
   const outstanding = outstandingRent + outstandingDeposit;
   const paid = i.paidRent + i.paidDeposit;
+  const writtenOff = !i.voided && i.settled ? Math.max(0, total - paid) : 0;
   const late = Math.floor((utcDay(i.today) - utcDay(i.dueDate)) / DAY_MS);
   let paymentState: InvoicePaymentState;
   if (i.voided) paymentState = 'VOID';
@@ -127,8 +136,10 @@ export function computeInvoiceBalance(i: InvoiceBalanceInput): InvoiceBalance {
     outstandingRent,
     outstandingDeposit,
     outstanding,
-    payableRent: i.voided ? 0 : Math.max(0, i.rentAmount - i.paidRent - i.pendingRent),
-    payableDeposit: i.voided ? 0 : Math.max(0, i.depositAmount - i.paidDeposit - i.pendingDeposit),
+    payableRent: closed ? 0 : Math.max(0, i.rentAmount - i.paidRent - i.pendingRent),
+    payableDeposit: closed ? 0 : Math.max(0, i.depositAmount - i.paidDeposit - i.pendingDeposit),
+    refunded: i.refunded ?? 0,
+    writtenOff,
     paymentState,
     overdueDays: outstanding > 0 && late > 0 ? late : 0,
   };
@@ -226,6 +237,56 @@ export interface PaymentDto {
   late: boolean;
 }
 
+// ---------- Pembatalan dan pengembalian uang ----------
+
+const refundFields = {
+  method: z.enum(PAYMENT_METHODS).optional(),
+  reference: optionalText(120),
+  note: optionalText(300),
+};
+type RefundShape = { amount: number; method?: PaymentMethod; reference?: string };
+const needsMethod = (v: RefundShape) => v.amount === 0 || v.method !== undefined;
+const needsReference = (v: RefundShape) =>
+  v.amount === 0 || v.method === 'CASH' || v.method === 'OTHER' || Boolean(v.reference);
+const methodIssue = { path: ['method'], message: 'Metode pengembalian wajib diisi' };
+const referenceIssue = {
+  path: ['reference'],
+  message: 'Referensi/bukti wajib untuk transfer bank dan gateway',
+};
+
+/**
+ * Keputusan atas uang yang sudah diterima saat pesanan batal: `amount` 0 = hangus seluruhnya;
+ * selain itu dikembalikan sebagian (harus lebih kecil dari uang yang diterima).
+ */
+export const cancelRefundSchema = z
+  .object({ amount: z.number().int().min(0).max(MAX_MONEY), ...refundFields })
+  .refine(needsMethod, methodIssue)
+  .refine(needsReference, referenceIssue);
+
+export const orderCancelSchema = z.object({
+  note: optionalText(500),
+  /** Wajib bila pesanan sudah menerima pembayaran. */
+  refund: cancelRefundSchema.optional(),
+});
+export type OrderCancelInput = z.input<typeof orderCancelSchema>;
+
+/** Pengembalian sebagian setelah pesanan batal (mis. setelah no-show). */
+export const orderRefundSchema = z
+  .object({ amount: money, ...refundFields })
+  .refine(needsMethod, methodIssue)
+  .refine(needsReference, referenceIssue);
+export type OrderRefundInput = z.input<typeof orderRefundSchema>;
+
+export interface RefundDto {
+  id: string;
+  method: PaymentMethod;
+  amount: number;
+  reference: string | null;
+  note: string | null;
+  recordedBy: string | null;
+  createdAt: string;
+}
+
 export interface ReminderDto {
   id: string;
   kind: 'MANUAL' | 'AUTO';
@@ -256,13 +317,19 @@ export interface InvoiceSummaryDto {
   dueDate: string;
   overdueDays: number;
   issuedAt: string;
+  refunded: number;
+  writtenOff: number;
+  /** Terisi bila sisa tagihan ditutup karena pesanan batal. */
+  settledAt: string | null;
 }
 
 export interface InvoiceDto extends InvoiceSummaryDto {
   note: string | null;
   voidedAt: string | null;
   voidReason: string | null;
+  settleReason: string | null;
   payments: PaymentDto[];
+  refunds: RefundDto[];
   reminders: ReminderDto[];
 }
 
@@ -294,6 +361,7 @@ export interface RevenuePointDto {
   period: string;
   rentReceived: number;
   depositReceived: number;
+  refunded: number;
   payments: number;
 }
 
@@ -301,9 +369,11 @@ export interface RevenueReportDto {
   from: string;
   to: string;
   groupBy: RevenueGroup;
-  /** Pendapatan sewa diterima = pembayaran sewa SUCCEEDED dalam periode (deposit tidak termasuk). */
+  /** Pembayaran sewa SUCCEEDED dalam periode dikurangi pengembalian (deposit tidak termasuk). */
   rentReceived: number;
   depositReceived: number;
+  /** Uang yang dikembalikan dalam periode; sudah dikurangkan dari `rentReceived`. */
+  refunded: number;
   payments: number;
   /** Pembayaran yang diterima setelah jatuh tempo invoice. */
   latePayments: number;
