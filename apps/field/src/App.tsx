@@ -4,6 +4,7 @@ import { usePortal } from './auth/portal';
 import { Layout } from './components/Layout';
 import { Loading, Muted } from './components/ui';
 import { AccountPage } from './pages/AccountPage';
+import { AssetCheckPage } from './pages/AssetCheckPage';
 import { DemoAccountsPage } from './pages/DemoAccountsPage';
 import { DocumentPage } from './pages/DocumentPage';
 import { HomePage } from './pages/HomePage';
@@ -62,6 +63,9 @@ export function App() {
           <Route index element={<HomePage />} />
           <Route path="tasks" element={<TasksPage />} />
           <Route path="account" element={<AccountPage />} />
+          <Route element={<RequireCapability capability="asset.read" />}>
+            <Route path="asset-check" element={<AssetCheckPage />} />
+          </Route>
           <Route element={<RequireCapability capability="warehouse.read" />}>
             <Route path="pick-lists/:id" element={<PickListPage />} />
             <Route path="replacements/:id" element={<ReplacementPage />} />

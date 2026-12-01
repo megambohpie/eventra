@@ -3,6 +3,7 @@ import {
   mdiAlertOctagon,
   mdiClipboardList,
   mdiHome,
+  mdiQrcodeScan,
   mdiFileDocumentOutline,
 } from '@mdi/js';
 import { NavLink, Outlet } from 'react-router-dom';
@@ -31,6 +32,12 @@ export function Layout() {
             icon: mdiClipboardList,
             show: access?.tasks ?? false,
             end: true,
+          },
+          {
+            to: '/asset-check',
+            label: 'Cek aset',
+            icon: mdiQrcodeScan,
+            show: access?.checkAsset ?? false,
           },
           {
             to: '/incidents',

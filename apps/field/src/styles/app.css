@@ -103,6 +103,15 @@
   .ev-row__value {
     @apply max-w-[55%] shrink-0 text-right font-medium break-words;
   }
+  .ev-timeline {
+    @apply flex flex-col gap-3;
+  }
+  .ev-timeline__item {
+    @apply border-l-2 border-base-300 pl-3;
+  }
+  .ev-timeline__title {
+    @apply text-sm font-semibold;
+  }
   .ev-strong {
     @apply text-base font-bold break-words;
   }

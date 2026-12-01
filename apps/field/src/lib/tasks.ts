@@ -174,5 +174,6 @@ export function fieldAccess(role: Role) {
     scanWarehouse: can('warehouse.write'),
     receiveReplacement: can('replacement.receive'),
     viewDocuments: can('warehouse.read'),
+    checkAsset: can('asset.read'),
   };
 }

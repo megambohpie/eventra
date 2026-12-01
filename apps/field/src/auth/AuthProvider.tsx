@@ -13,7 +13,13 @@ import {
   logout as logoutRequest,
   refreshSession,
 } from '@eventra/api-client';
-import { hasCapability, type Capability, type LoginInput, type UserDto } from '@eventra/shared';
+import {
+  hasCapability,
+  type AuthSession,
+  type Capability,
+  type LoginInput,
+  type UserDto,
+} from '@eventra/shared';
 import { api } from '@/api';
 import { clearSession, getSession, setSession, subscribeSession } from '@/lib/session';
 
@@ -39,6 +45,17 @@ const AuthContext = createContext<AuthContextValue>(ANONYMOUS);
 
 export const useAuth = (): AuthContextValue => useContext(AuthContext);
 
+/**
+ * Satu pemulihan sesi bersama. Refresh token dirotasi dan satu kali pakai; StrictMode (dev) atau
+ * render ganda yang memakai token yang sama dua kali dianggap pencurian sehingga seluruh sesi
+ * dicabut dan pengguna keluar saat halaman dimuat ulang.
+ */
+let restoreInFlight: Promise<AuthSession> | null = null;
+const restoreOnce = (refreshToken: string): Promise<AuthSession> =>
+  (restoreInFlight ??= refreshSession(api, refreshToken).finally(() => {
+    restoreInFlight = null;
+  }));
+
 export function AuthProvider({ children }: { children: ReactNode }) {
   const session = useSyncExternalStore(subscribeSession, getSession, getSession);
   // Ada refresh token tersimpan tetapi access token belum ada: pulihkan sesi dulu.
@@ -49,12 +66,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { refreshToken } = getSession();
     if (!needsRestore || !refreshToken) return;
     let cancelled = false;
-    refreshSession(api, refreshToken)
+    restoreOnce(refreshToken)
       .then((fresh) => {
         if (!cancelled) setSession(fresh);
       })
-      .catch(() => {
-        if (!cancelled) clearSession();
+      .catch((e: unknown) => {
+        // Hanya sesi yang ditolak server yang dihapus; gangguan jaringan tidak boleh mengeluarkan pengguna.
+        if (!cancelled && (e as { status?: number }).status === 401) clearSession();
       })
       .finally(() => {
         if (!cancelled) setRestoring(false);

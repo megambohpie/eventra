@@ -588,8 +588,7 @@ export const en = {
     title: 'Calendar',
     frontSubtitle: 'Every order as a bar from start to end date',
     frontLegend:
-      'Each customer has its own color. Dashed outline = not confirmed yet, faded = completed. Click a bar for order details; click + on a date to create an order.',
-    customers: 'Customers',
+      'Dashed outline = not confirmed yet, faded = completed. Click a bar for order details; click + on a date to create an order.',
     today: 'Today',
     summary: '{{orders}} orders · {{customers}} customers this month',
     assetCount: '{{count}} assets',

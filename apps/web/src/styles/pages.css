@@ -576,16 +576,6 @@
   .ev-calendar__bar[data-status='ISSUE'] {
     @apply ring-2 ring-error;
   }
-  .ev-calendar__legend {
-    @apply mt-3 flex flex-wrap gap-x-4 gap-y-2;
-  }
-  .ev-calendar__legend-item {
-    @apply inline-flex items-center gap-1.5 text-xs font-medium;
-  }
-  .ev-calendar__swatch {
-    @apply size-3 rounded-full;
-    background-color: oklch(62% 0.16 var(--ev-hue, 250));
-  }
   .ev-calendar__summary {
     @apply text-sm text-base-content/60;
   }

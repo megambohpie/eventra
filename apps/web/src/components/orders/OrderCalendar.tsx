@@ -168,20 +168,6 @@ export function OrderCalendar() {
           </div>
         ))}
       </div>
-      {tones.size > 0 && (
-        <ul className="ev-calendar__legend" aria-label={t('calendar.customers')}>
-          {[...tones.values()].map((tone) => (
-            <li key={tone.customerId} className="ev-calendar__legend-item">
-              <span
-                className="ev-calendar__swatch"
-                style={{ '--ev-hue': tone.hue } as CSSProperties}
-                aria-hidden="true"
-              />
-              {tone.customerName}
-            </li>
-          ))}
-        </ul>
-      )}
       <p className="ev-hint">{t('calendar.frontLegend')}</p>
       {orders.loading && !orders.data && <Loading />}
       {hovered && (

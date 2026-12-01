@@ -596,8 +596,7 @@ export const id: Messages<typeof en> = {
     title: 'Kalender',
     frontSubtitle: 'Setiap pesanan tampil sebagai blok dari tanggal mulai sampai selesai',
     frontLegend:
-      'Setiap pelanggan punya warna sendiri. Garis putus-putus = belum dikonfirmasi, pudar = selesai. Klik blok untuk detail pesanan; klik + pada tanggal untuk membuat pesanan.',
-    customers: 'Pelanggan',
+      'Garis putus-putus = belum dikonfirmasi, pudar = selesai. Klik blok untuk detail pesanan; klik + pada tanggal untuk membuat pesanan.',
     today: 'Hari ini',
     summary: '{{orders}} pesanan · {{customers}} pelanggan bulan ini',
     assetCount: '{{count}} aset',
