@@ -2,6 +2,8 @@
 
 Dokumen ini adalah sumber ringkas keadaan proyek untuk manusia, Codex, Claude Code, atau agen lain. Baca sebelum implementasi agar pekerjaan tidak diulang.
 
+**Catatan 1 Desember 2026 (pembayaran di sisi pesanan):** keputusan owner: persetujuan admin adalah satu-satunya gerbang ke gudang; pembayaran diurus di pesanan dan boleh kosong saat disetujui. **Aturan DP dicabut** (menggantikan keputusan DP 19 November): cek `DP_REQUIRED`, izin tanpa DP, pengaturan persen, dan `DpPanel` dihapus. Kolom `orders.dp_waived_*` dan baris `app_settings` `payment.dpMinPercent` dibiarkan (tidak dipakai, tanpa migrasi). Lihat `WORK_QUEUE.md` Fase 09. Next: cek visual dialog **Setujui** dan bagian pembayaran di detail pesanan.
+
 **Catatan 27 November 2026 (staf + login cepat):** menu Staf web (`/staff`), login sidik jari/PIN WebAuthn di aplikasi lapangan, dan tombol tampil/sembunyi password; lihat `WORK_QUEUE.md` Fase 09. Migrasi baru `20261127100000_passkeys` — untuk dev: hentikan server API, `prisma migrate deploy`, `prisma generate` (EPERM bila server berjalan; tipe sudah terbarui). Passkey wajib HTTPS dan domain tetap (`WEBAUTHN_RP_ID`). Next: uji di HP nyata, challenge sekali-pakai bila perlu.
 
 **Terakhir diperbarui:** 19 November 2026 (invoice otomatis saat pesanan dikonfirmasi, void saat dibatalkan; deposit dinonaktifkan dan barang keluar wajib DP minimum, override hanya Owner; lihat `WORK_QUEUE.md` Fase 09). Keputusan: deposit tidak dipakai lagi (flag `DEPOSIT_ENABLED`); DP = pembayaran sewa SUCCEEDED ≥ persen × sewa (default 30%, diatur Owner). Pesanan CONFIRMED lama tanpa invoice tidak di-backfill dan akan terblokir di checkout sampai dibayar/di-waive. 

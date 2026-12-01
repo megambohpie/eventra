@@ -18,6 +18,7 @@ import {
   orderExtendSchema,
   orderExtensionPreviewQuerySchema,
   orderNoteSchema,
+  orderConfirmSchema,
   picInputSchema,
   quoteInputSchema,
   rentalDays,
@@ -44,7 +45,7 @@ import {
   type PlanComponent,
 } from '../orders/availability';
 import { cancelPickList, lockOrderPickLists } from '../warehouse/service';
-import { issueInvoiceForOrder, voidInvoicesForOrder } from '../finance/service';
+import { issueInvoiceForOrder, recordPayment, voidInvoicesForOrder } from '../finance/service';
 import { createPickListForOrder } from '../warehouse/service';
 import {
   claimTransition,
@@ -438,7 +439,10 @@ export function ordersRouter(db: PrismaClient): Router {
    */
   router.post('/orders/:id/confirm', requireCapability('order.approve'), async (req, res) => {
     const id = parseId(req.params.id);
-    orderNoteSchema.parse(req.body ?? {});
+    const { payment } = orderConfirmSchema.parse(req.body ?? {});
+    if (payment && !hasCapability(currentUser(req).role, 'finance.write')) {
+      throw new HttpError(403, 'FORBIDDEN', 'Tidak berwenang mencatat pembayaran');
+    }
     const now = new Date();
     const target = await db.order.findUnique({ where: { id }, select: { startDate: true } });
     if (target && pickupDeadlinePassed(target.startDate, now)) {
@@ -476,6 +480,27 @@ export function ordersRouter(db: PrismaClient): Router {
       // Pesanan disetujui → invoice terbit otomatis (nilai dari snapshot pesanan terbaru).
       const fresh = await tx.order.findUniqueOrThrow({ where: { id } });
       await issueInvoiceForOrder(tx, fresh, currentUser(req).id);
+      // Pembayaran yang diterima saat menyetujui dicatat dalam transaksi yang sama (gagal = batal semua).
+      if (payment) {
+        const invoice = await tx.invoice.findFirst({
+          where: { orderId: id, status: 'ISSUED', kind: 'BASE' },
+          select: { id: true },
+        });
+        if (!invoice) {
+          throw new HttpError(
+            409,
+            'NOTHING_TO_INVOICE',
+            'Nilai pesanan nol; tidak ada yang ditagih',
+          );
+        }
+        await recordPayment(
+          tx,
+          req,
+          invoice.id,
+          { ...payment, purpose: 'RENT' },
+          currentUser(req).id,
+        );
+      }
       // Pesanan disetujui → langsung masuk gudang: pick list dibuat otomatis (tanpa langkah manual).
       await createPickListForOrder(tx, req, id, currentUser(req).id);
       await writeAudit(tx, req, {

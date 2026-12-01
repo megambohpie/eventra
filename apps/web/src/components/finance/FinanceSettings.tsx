@@ -1,12 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import { mdiContentSave } from '@mdi/js';
 import { useTranslation } from 'react-i18next';
-import {
-  getLateFeePolicy,
-  getPaymentPolicy,
-  updateLateFeePolicy,
-  updatePaymentPolicy,
-} from '@eventra/api-client';
+import { getLateFeePolicy, updateLateFeePolicy } from '@eventra/api-client';
 import type { LateFeePolicyDto } from '@eventra/shared';
 import { api } from '@/api';
 import { Button } from '@/components/ui/Button';
@@ -16,16 +11,13 @@ import { useResource } from '@/hooks/useResource';
 import { notify } from '@/lib/notifications';
 
 function FinanceSettingsForm({
-  dpMinPercent,
   lateFee,
   onSaved,
 }: {
-  dpMinPercent: number;
   lateFee: LateFeePolicyDto;
   onSaved: () => void;
 }) {
   const { t } = useTranslation();
-  const [dp, setDp] = useState(String(dpMinPercent));
   const [enabled, setEnabled] = useState(lateFee.enabled);
   const [percent, setPercent] = useState(String(lateFee.percentPerDay));
   const [grace, setGrace] = useState(String(lateFee.graceDays));
@@ -35,7 +27,6 @@ function FinanceSettingsForm({
     event.preventDefault();
     setSaving(true);
     try {
-      await updatePaymentPolicy(api, { dpMinPercent: Number(dp) });
       await updateLateFeePolicy(api, {
         enabled,
         percentPerDay: Number(percent),
@@ -52,27 +43,6 @@ function FinanceSettingsForm({
 
   return (
     <form className="ev-form ev-settings__form" onSubmit={submit}>
-      <section className="ev-settings__section">
-        <header className="ev-settings__head">
-          <h2 className="ev-section-title">{t('finance.dp.policyTitle')}</h2>
-          <p className="ev-hint">{t('finance.dp.policyHint')}</p>
-        </header>
-        <div className="ev-settings__fields">
-          <FormField label={t('finance.dp.percentLabel')}>
-            <input
-              type="number"
-              className="input ev-control"
-              min={0}
-              max={100}
-              step={1}
-              required
-              value={dp}
-              onChange={(e) => setDp(e.target.value)}
-            />
-          </FormField>
-        </div>
-      </section>
-
       <section className="ev-settings__section">
         <header className="ev-settings__head">
           <h2 className="ev-section-title">{t('finance.lateFee.policyTitle')}</h2>
@@ -126,22 +96,17 @@ function FinanceSettingsForm({
   );
 }
 
-/** Pengaturan keuangan (DP minimum, denda keterlambatan); hanya Owner (`finance.policy`). */
+/** Pengaturan keuangan (denda keterlambatan); hanya Owner (`finance.policy`). */
 export function FinanceSettings() {
-  const dp = useResource(() => getPaymentPolicy(api), 'payment-policy');
   const lateFee = useResource(() => getLateFeePolicy(api), 'late-fee-policy');
-  if (!dp.data || !lateFee.data) return <Loading />;
+  if (!lateFee.data) return <Loading />;
 
   return (
     <FinanceSettingsForm
       // Form dibuat ulang setelah simpan agar nilai awal mengikuti data terbaru.
-      key={`${dp.data.dpMinPercent}|${lateFee.data.enabled}|${lateFee.data.percentPerDay}|${lateFee.data.graceDays}`}
-      dpMinPercent={dp.data.dpMinPercent}
+      key={`${lateFee.data.enabled}|${lateFee.data.percentPerDay}|${lateFee.data.graceDays}`}
       lateFee={lateFee.data}
-      onSaved={() => {
-        dp.reload();
-        lateFee.reload();
-      }}
+      onSaved={lateFee.reload}
     />
   );
 }

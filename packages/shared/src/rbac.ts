@@ -43,7 +43,7 @@ export const CAPABILITIES = [
   'replacement.receive',
   'finance.read',
   'finance.write',
-  /** Kebijakan pembayaran: atur DP minimum dan izinkan barang keluar tanpa DP. Hanya Owner. */
+  /** Kebijakan keuangan: atur denda keterlambatan dan hapuskan denda. Hanya Owner. */
   'finance.policy',
   'dashboard.read',
 ] as const;

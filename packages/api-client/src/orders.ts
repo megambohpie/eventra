@@ -14,6 +14,7 @@ import type {
   OrderExtensionDto,
   OrderExtensionPreviewDto,
   OrderExtensionPreviewQuery,
+  OrderConfirmInput,
   OrderDto,
   OrderInput,
   OrderListQuery,
@@ -56,8 +57,8 @@ export const quoteOrder = async (c: AxiosInstance, id: string, input: QuoteInput
   (await c.post<Envelope<OrderDto>>(`/orders/${id}/quote`, input)).data.data;
 export const holdOrder = async (c: AxiosInstance, id: string, input: HoldInput = {}) =>
   (await c.post<Envelope<OrderDto>>(`/orders/${id}/hold`, input)).data.data;
-export const confirmOrder = async (c: AxiosInstance, id: string) =>
-  (await c.post<Envelope<OrderDto>>(`/orders/${id}/confirm`, {})).data.data;
+export const confirmOrder = async (c: AxiosInstance, id: string, input: OrderConfirmInput = {}) =>
+  (await c.post<Envelope<OrderDto>>(`/orders/${id}/confirm`, input)).data.data;
 export const rejectOrder = async (c: AxiosInstance, id: string, input: OrderNoteInput = {}) =>
   (await c.post<Envelope<OrderDto>>(`/orders/${id}/reject`, input)).data.data;
 export const cancelOrder = async (c: AxiosInstance, id: string, input: OrderNoteInput = {}) =>

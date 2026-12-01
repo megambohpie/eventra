@@ -1,18 +1,19 @@
+import type { Request } from 'express';
 import type { Prisma, PrismaClient } from '@prisma/client';
+import type { z } from 'zod';
 import {
-  DEFAULT_DP_MIN_PERCENT,
   DEFAULT_LATE_FEE_POLICY,
   computeInvoiceBalance,
   computeLateFee,
   lateFeePolicySchema,
-  requiredDp,
-  type DpStatusDto,
+  type paymentCreateSchema,
   type InvoiceDto,
   type InvoiceSummaryDto,
   type LateFeeDto,
   type LateFeePolicyDto,
   type PaymentDto,
 } from '@eventra/shared';
+import { writeAudit } from '../audit';
 import { HttpError } from '../errors';
 import { notify, usersWithCapability } from '../incidents/service';
 import { userNames } from '../warehouse/service';
@@ -27,75 +28,97 @@ export async function nextInvoiceNumber(tx: Tx, date = new Date()): Promise<stri
   return `INV-${date.getUTCFullYear()}-${String(rows[0]?.n ?? 0).padStart(6, '0')}`;
 }
 
-const DP_SETTING_KEY = 'payment.dpMinPercent';
+const DAY_MS = 86_400_000;
+const WIB_OFFSET_MS = 7 * 3_600_000;
+/** Toleransi jam perangkat: pembayaran tidak boleh dicatat di masa depan. */
+const FUTURE_SKEW_MS = 5 * 60_000;
 
-/** Persen DP minimum yang berlaku (default bila Owner belum mengaturnya). */
-export async function getDpPercent(db: Db): Promise<number> {
-  const row = await db.appSetting.findUnique({ where: { key: DP_SETTING_KEY } });
-  const v = row?.value;
-  return typeof v === 'number' && v >= 0 && v <= 100 ? v : DEFAULT_DP_MIN_PERCENT;
-}
-
-export async function setDpPercent(tx: Tx, percent: number, actorId: string): Promise<void> {
-  await tx.appSetting.upsert({
-    where: { key: DP_SETTING_KEY },
-    create: { key: DP_SETTING_KEY, value: percent, updatedBy: actorId },
-    update: { value: percent, updatedBy: actorId },
-  });
+/** Tanggal pilihan pengguna (WIB) digabung dengan jam server saat ini (WIB); tanpa tanggal = sekarang. */
+function paidAtFromDate(date: string | undefined, now = new Date()): Date {
+  if (!date) return now;
+  const timeOfDay = (now.getTime() + WIB_OFFSET_MS) % DAY_MS;
+  return new Date(Date.parse(`${date}T00:00:00.000Z`) + timeOfDay - WIB_OFFSET_MS);
 }
 
 /**
- * Status DP pesanan: syarat barang boleh keluar. Dasar = nilai sewa pesanan; yang dihitung hanya
- * pembayaran sewa berstatus SUCCEEDED pada invoice aktif (pending/void/gagal tidak dihitung).
+ * Catat pembayaran pada satu invoice (dipakai endpoint pembayaran dan persetujuan pesanan).
+ * Tunai/transfer/lainnya dicatat oleh admin yang telah memverifikasi uangnya (langsung SUCCEEDED);
+ * GATEWAY menunggu konfirmasi (PENDING). Nominal dibatasi sisa tagihan per tujuan (sewa/deposit)
+ * termasuk pembayaran yang masih PENDING.
  */
-export async function getDpStatus(db: Db, orderId: string): Promise<DpStatusDto> {
-  const [order, percent] = await Promise.all([
-    db.order.findUnique({
-      where: { id: orderId },
-      select: { subtotal: true, dpWaivedAt: true, dpWaiveReason: true },
-    }),
-    getDpPercent(db),
-  ]);
-  if (!order) throw new HttpError(404, 'NOT_FOUND', 'Pesanan tidak ditemukan');
-  const paid = await db.payment.aggregate({
-    where: {
-      purpose: 'RENT',
-      status: 'SUCCEEDED',
-      invoice: { orderId, status: 'ISSUED' },
-    },
-    _sum: { amount: true },
-  });
-  const rentAmount = Number(order.subtotal);
-  const required = requiredDp(rentAmount, percent);
-  const paidAmount = Number(paid._sum.amount ?? 0n);
-  const waived = order.dpWaivedAt != null;
-  return {
-    percent,
-    rentAmount,
-    required,
-    paid: paidAmount,
-    shortfall: Math.max(0, required - paidAmount),
-    met: paidAmount >= required,
-    waived,
-    waivedReason: waived ? order.dpWaiveReason : null,
-  };
-}
-
-/** Gerbang barang keluar: tolak bila DP minimum belum terpenuhi dan Owner belum memberi izin. */
-export async function assertDpSatisfied(db: Db, orderId: string): Promise<void> {
-  const dp = await getDpStatus(db, orderId);
-  if (dp.met || dp.waived) return;
-  throw new HttpError(
-    409,
-    'DP_REQUIRED',
-    `DP minimum ${dp.percent}% belum terpenuhi: perlu ${dp.required}, diterima ${dp.paid}`,
-    {
-      required: [String(dp.required)],
-      paid: [String(dp.paid)],
-      shortfall: [String(dp.shortfall)],
-      percent: [String(dp.percent)],
-    },
-  );
+export async function recordPayment(
+  tx: Tx,
+  req: Request,
+  invoiceId: string,
+  input: z.output<typeof paymentCreateSchema>,
+  userId: string,
+): Promise<void> {
+  const paidAt = paidAtFromDate(input.paidAt);
+  if (paidAt.getTime() > Date.now() + FUTURE_SKEW_MS) {
+    throw new HttpError(400, 'VALIDATION_ERROR', 'Waktu pembayaran tidak boleh di masa depan', {
+      paidAt: ['Waktu pembayaran tidak boleh di masa depan'],
+    });
+  }
+  await lockInvoice(tx, invoiceId);
+  const row = await loadInvoice(tx, invoiceId);
+  if (row.status !== 'ISSUED') {
+    throw new HttpError(409, 'INVALID_INVOICE_STATE', 'Invoice sudah dibatalkan');
+  }
+  const b = balanceOf(row, isoDay(new Date()));
+  // Lunas sekaligus: sisa sewa dan sisa deposit dicatat sebagai dua baris agar pendapatan sewa
+  // tetap terpisah dari deposit.
+  const lines: { purpose: 'RENT' | 'DEPOSIT'; amount: number }[] =
+    input.purpose === 'FULL'
+      ? [
+          { purpose: 'RENT' as const, amount: b.payableRent },
+          { purpose: 'DEPOSIT' as const, amount: b.payableDeposit },
+        ].filter((l) => l.amount > 0)
+      : [{ purpose: input.purpose, amount: input.amount ?? 0 }];
+  if (lines.length === 0) {
+    throw new HttpError(409, 'NOTHING_OUTSTANDING', 'Invoice tidak memiliki sisa tagihan');
+  }
+  for (const line of lines) {
+    const payable = line.purpose === 'RENT' ? b.payableRent : b.payableDeposit;
+    if (line.amount > payable) {
+      throw new HttpError(
+        409,
+        'OVERPAYMENT',
+        `Nominal melebihi sisa tagihan ${line.purpose === 'RENT' ? 'sewa' : 'deposit'} (${payable})`,
+      );
+    }
+  }
+  const confirmed = input.method !== 'GATEWAY';
+  for (const line of lines) {
+    const payment = await tx.payment.create({
+      data: {
+        invoiceId,
+        purpose: line.purpose,
+        method: input.method,
+        status: confirmed ? 'SUCCEEDED' : 'PENDING',
+        amount: BigInt(line.amount),
+        reference: input.reference ?? null,
+        note: input.note ?? null,
+        paidAt,
+        recordedBy: userId,
+        confirmedBy: confirmed ? userId : null,
+        confirmedAt: confirmed ? new Date() : null,
+      },
+    });
+    await writeAudit(tx, req, {
+      action: 'payment.create',
+      entity: 'payment',
+      entityId: payment.id,
+      after: {
+        invoiceNumber: row.number,
+        purpose: payment.purpose,
+        method: payment.method,
+        status: payment.status,
+        amount: payment.amount,
+        reference: payment.reference,
+        full: input.purpose === 'FULL',
+      },
+    });
+  }
 }
 
 /** BigInt → number agar aman masuk JSON audit. */

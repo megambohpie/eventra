@@ -2,14 +2,7 @@ import { useState } from 'react';
 import { mdiCalendarPlus, mdiCancel, mdiCheckCircle, mdiPencil, mdiPlus, mdiSend } from '@mdi/js';
 import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
-import {
-  cancelOrder,
-  confirmOrder,
-  deleteOrderPic,
-  getOrder,
-  listUsers,
-  submitOrder,
-} from '@eventra/api-client';
+import { cancelOrder, deleteOrderPic, getOrder, listUsers, submitOrder } from '@eventra/api-client';
 import {
   EXTENDABLE_ORDER_STATUSES,
   PIC_ROLES,
@@ -19,8 +12,9 @@ import {
 } from '@eventra/shared';
 import { api } from '@/api';
 import { useAuth } from '@/auth/AuthProvider';
-import { DpPanel } from '@/components/finance/DpPanel';
 import { LateFeePanel } from '@/components/finance/LateFeePanel';
+import { OrderPayments } from '@/components/finance/OrderPayments';
+import { ApproveOrderModal } from '@/components/orders/ApproveOrderModal';
 import { ExtendOrderModal } from '@/components/orders/ExtendOrderModal';
 import { ExtensionHistory } from '@/components/orders/ExtensionHistory';
 import { OrderNoteModal } from '@/components/orders/OrderNoteModal';
@@ -36,7 +30,7 @@ import { useResource } from '@/hooks/useResource';
 import { formatDate, formatDateTime, formatRupiah } from '@/lib/format';
 import { notify } from '@/lib/notifications';
 
-type Dialog = 'cancel' | 'extend' | { kind: 'pic'; pic?: OrderPicDto } | null;
+type Dialog = 'approve' | 'cancel' | 'extend' | { kind: 'pic'; pic?: OrderPicDto } | null;
 
 const PIC_LOCKED = ['COMPLETED', 'REJECTED', 'CANCELLED', 'EXPIRED'];
 
@@ -119,10 +113,6 @@ export function OrderDetailPage() {
           </div>
         )}
 
-        {can('finance.read') && (s === 'CONFIRMED' || s === 'SCHEDULED') && (
-          <DpPanel orderId={order.id} />
-        )}
-
         {can('finance.read') && <LateFeePanel orderId={order.id} />}
         <ExtensionHistory orderId={order.id} version={order.endDate} />
 
@@ -138,7 +128,7 @@ export function OrderDetailPage() {
                   size="sm"
                   variant="success"
                   icon={mdiCheckCircle}
-                  onClick={run(() => confirmOrder(api, order.id), 'orders.confirmed')}
+                  onClick={() => setDialog('approve')}
                 >
                   {t('orders.actions.confirm')}
                 </Button>
@@ -159,7 +149,7 @@ export function OrderDetailPage() {
               size="sm"
               variant="success"
               icon={mdiCheckCircle}
-              onClick={run(() => confirmOrder(api, order.id), 'orders.confirmed')}
+              onClick={() => setDialog('approve')}
             >
               {t('orders.actions.confirm')}
             </Button>
@@ -307,6 +297,10 @@ export function OrderDetailPage() {
         </div>
       </PageCard>
 
+      {can('finance.read') && (
+        <OrderPayments orderId={order.id} version={`${s}-${order.endDate}`} />
+      )}
+
       <PageCard>
         <PageHeader title={t('orders.pics.title')} subtitle={t('orders.pics.subtitle')}>
           {picEditable && (
@@ -432,6 +426,9 @@ export function OrderDetailPage() {
         )}
       </PageCard>
 
+      {dialog === 'approve' && (
+        <ApproveOrderModal order={order} onClose={closeDialog} onDone={reload} />
+      )}
       {dialog === 'extend' && (
         <ExtendOrderModal order={order} onClose={closeDialog} onDone={reload} />
       )}

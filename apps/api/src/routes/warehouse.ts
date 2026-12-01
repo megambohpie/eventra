@@ -39,7 +39,7 @@ import { HttpError } from '../errors';
 import { parseId } from '../http';
 import { QR_TOKEN_PATTERN } from '../assets/service';
 import { claimTransition, recordStatus, toSummaryDto as toOrderSummary } from '../orders/service';
-import { assertDpSatisfied, recordLateFee } from '../finance/service';
+import { recordLateFee } from '../finance/service';
 import { assetBlockers } from '../incidents/service';
 import { buildHandoverPdf, type PdfSignature } from '../warehouse/pdf';
 import {
@@ -706,8 +706,6 @@ export function warehouseRouter(db: PrismaClient): Router {
             'Pesanan harus terkonfirmasi sebelum barang keluar',
           );
         }
-        // Barang hanya keluar bila DP minimum sudah diterima (atau Owner memberi izin).
-        await assertDpSatisfied(tx, pick.orderId);
         // Verifikasi ulang terhadap pick list: jumlah per produk dan kondisi aset saat ini.
         const problems: string[] = [];
         for (const l of pick.lines) {
