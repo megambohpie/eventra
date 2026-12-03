@@ -86,6 +86,8 @@ const replacement = (over: Partial<ReplacementTaskDto>): ReplacementTaskDto => (
 const incident = (over: Partial<IncidentSummaryDto>): IncidentSummaryDto => ({
   id: 'i1',
   number: 'INC-2026-000001',
+  kind: 'DAMAGE',
+  expectedProduct: null,
   status: 'REPORTED',
   urgency: 'MEDIUM',
   assetId: 'a1',

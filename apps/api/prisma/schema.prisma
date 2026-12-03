@@ -202,39 +202,40 @@ enum StockMode {
 
 // Nominal rupiah disimpan sebagai integer.
 model Product {
-  id            String             @id @default(uuid()) @db.Uuid
-  name          String
-  sku           String?            @unique
-  categoryId    String?            @map("category_id") @db.Uuid
-  pricingUnit   PricingUnit        @map("pricing_unit")
-  unitLabel     String             @map("unit_label")
-  price         BigInt
-  deposit       BigInt             @default(0)
-  active        Boolean            @default(true)
-  hasPhoto      Boolean            @default(false) @map("has_photo")
-  stockMode     StockMode          @default(TRACKED) @map("stock_mode")
+  id                  String             @id @default(uuid()) @db.Uuid
+  name                String
+  sku                 String?            @unique
+  categoryId          String?            @map("category_id") @db.Uuid
+  pricingUnit         PricingUnit        @map("pricing_unit")
+  unitLabel           String             @map("unit_label")
+  price               BigInt
+  deposit             BigInt             @default(0)
+  active              Boolean            @default(true)
+  hasPhoto            Boolean            @default(false) @map("has_photo")
+  stockMode           StockMode          @default(TRACKED) @map("stock_mode")
   // Kabinet anggota kelompok "per meter": dipesan hanya lewat produk AREA_POOL, bukan langsung.
-  areaPoolId    String?            @map("area_pool_id") @db.Uuid
-  areaPool      Product?           @relation("AreaPool", fields: [areaPoolId], references: [id])
-  poolMembers   Product[]          @relation("AreaPool")
+  areaPoolId          String?            @map("area_pool_id") @db.Uuid
+  areaPool            Product?           @relation("AreaPool", fields: [areaPoolId], references: [id])
+  poolMembers         Product[]          @relation("AreaPool")
   // Ukuran kabinet/panel (cm); keduanya terisi atau keduanya kosong. Dipakai menghitung luas (m²).
-  widthCm       Int?               @map("width_cm")
-  heightCm      Int?               @map("height_cm")
-  createdBy     String?            @map("created_by") @db.Uuid
-  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt     DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
-  category      Category?          @relation(fields: [categoryId], references: [id])
-  photo         ProductPhoto?
-  batchPhotos   AssetBatchPhoto[]
-  assets        Asset[]
-  receiptItems  StockReceiptItem[]
-  bundleOf      ProductBundle[]    @relation("BundleProduct")
-  usedIn        ProductBundle[]    @relation("BundleComponent")
-  orderItems    OrderItem[]
-  allocations   StockAllocation[]
-  pickListLines PickListLine[]
-  pickListItems PickListItem[]
-  scanEvents    ScanEvent[]
+  widthCm             Int?               @map("width_cm")
+  heightCm            Int?               @map("height_cm")
+  createdBy           String?            @map("created_by") @db.Uuid
+  createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
+  category            Category?          @relation(fields: [categoryId], references: [id])
+  photo               ProductPhoto?
+  batchPhotos         AssetBatchPhoto[]
+  assets              Asset[]
+  receiptItems        StockReceiptItem[]
+  bundleOf            ProductBundle[]    @relation("BundleProduct")
+  usedIn              ProductBundle[]    @relation("BundleComponent")
+  orderItems          OrderItem[]
+  expectedInIncidents Incident[]         @relation("IncidentExpectedProduct")
+  allocations         StockAllocation[]
+  pickListLines       PickListLine[]
+  pickListItems       PickListItem[]
+  scanEvents          ScanEvent[]
 
   @@index([categoryId])
   @@map("products")
@@ -470,37 +471,37 @@ model AppSetting {
 }
 
 model Order {
-  id              String           @id @default(uuid()) @db.Uuid
-  number          String           @unique
-  customerId      String           @map("customer_id") @db.Uuid
-  status          OrderStatus      @default(DRAFT)
-  startDate       DateTime         @map("start_date") @db.Date
-  endDate         DateTime         @map("end_date") @db.Date
-  eventLocation   String           @map("event_location")
-  eventAddress    String?          @map("event_address")
-  eventLat        Float?           @map("event_lat")
-  eventLng        Float?           @map("event_lng")
-  note            String?
-  subtotal        BigInt           @default(0)
-  depositTotal    BigInt           @default(0) @map("deposit_total")
-  pricingMode     OrderPricingMode @default(LINE) @map("pricing_mode")
+  id                String           @id @default(uuid()) @db.Uuid
+  number            String           @unique
+  customerId        String           @map("customer_id") @db.Uuid
+  status            OrderStatus      @default(DRAFT)
+  startDate         DateTime         @map("start_date") @db.Date
+  endDate           DateTime         @map("end_date") @db.Date
+  eventLocation     String           @map("event_location")
+  eventAddress      String?          @map("event_address")
+  eventLat          Float?           @map("event_lat")
+  eventLng          Float?           @map("event_lng")
+  note              String?
+  subtotal          BigInt           @default(0)
+  depositTotal      BigInt           @default(0) @map("deposit_total")
+  pricingMode       OrderPricingMode @default(LINE) @map("pricing_mode")
   // Total borongan (seluruh sewa, tidak dikali hari); terisi hanya bila pricingMode = LUMP. `subtotal` = nilai ini.
-  lumpTotal       BigInt?          @map("lump_total")
+  lumpTotal         BigInt?          @map("lump_total")
   // Deposit hasil negosiasi (menggantikan jumlah deposit per unit); null = deposit default. `depositTotal` = nilai ini bila terisi.
-  depositOverride BigInt?          @map("deposit_override")
+  depositOverride   BigInt?          @map("deposit_override")
   // Waktu pesanan dibatalkan otomatis karena barang tidak keluar sampai batas (akhir hari sewa pertama); deposit hangus.
   // Dibatalkan saat barang masih di luar: menjadi CANCELLED setelah semua barang kembali.
-  cancelRequestedAt DateTime? @map("cancel_requested_at") @db.Timestamptz(3)
-  noShowAt        DateTime?        @map("no_show_at") @db.Timestamptz(3)
+  cancelRequestedAt DateTime?        @map("cancel_requested_at") @db.Timestamptz(3)
+  noShowAt          DateTime?        @map("no_show_at") @db.Timestamptz(3)
   // Izin Owner mengeluarkan barang tanpa DP minimum (alasan wajib; juga tercatat di audit).
-  dpWaivedAt      DateTime?        @map("dp_waived_at") @db.Timestamptz(3)
-  dpWaivedBy      String?          @map("dp_waived_by") @db.Uuid
-  dpWaiveReason   String?          @map("dp_waive_reason")
-  holdExpiresAt   DateTime?        @map("hold_expires_at") @db.Timestamptz(3)
-  confirmedAt     DateTime?        @map("confirmed_at") @db.Timestamptz(3)
-  createdBy       String?          @map("created_by") @db.Uuid
-  createdAt       DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt       DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
+  dpWaivedAt        DateTime?        @map("dp_waived_at") @db.Timestamptz(3)
+  dpWaivedBy        String?          @map("dp_waived_by") @db.Uuid
+  dpWaiveReason     String?          @map("dp_waive_reason")
+  holdExpiresAt     DateTime?        @map("hold_expires_at") @db.Timestamptz(3)
+  confirmedAt       DateTime?        @map("confirmed_at") @db.Timestamptz(3)
+  createdBy         String?          @map("created_by") @db.Uuid
+  createdAt         DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt         DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   customer          Customer           @relation(fields: [customerId], references: [id])
   items             OrderItem[]
@@ -854,6 +855,11 @@ enum IncidentUrgency {
   CRITICAL
 }
 
+enum IncidentKind {
+  DAMAGE
+  WRONG_ITEM
+}
+
 enum IncidentStatus {
   DRAFT
   REPORTED
@@ -901,6 +907,9 @@ model Incident {
   orderId              String            @map("order_id") @db.Uuid
   pickListId           String            @map("pick_list_id") @db.Uuid
   reporterId           String            @map("reporter_id") @db.Uuid
+  kind                 IncidentKind      @default(DAMAGE)
+  // Hanya WRONG_ITEM: produk yang seharusnya dibawa (aset yang discan adalah produk yang salah).
+  expectedProductId    String?           @map("expected_product_id") @db.Uuid
   urgency              IncidentUrgency
   description          String
   locationNote         String?           @map("location_note")
@@ -922,6 +931,7 @@ model Incident {
   order            Order             @relation(fields: [orderId], references: [id])
   reporter         User              @relation("IncidentReporter", fields: [reporterId], references: [id])
   reviewer         User?             @relation("IncidentReviewer", fields: [reviewedBy], references: [id])
+  expectedProduct  Product?          @relation("IncidentExpectedProduct", fields: [expectedProductId], references: [id])
   photos           IncidentPhoto[]
   events           IncidentEvent[]
   serviceTickets   ServiceTicket[]

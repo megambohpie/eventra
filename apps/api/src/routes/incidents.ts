@@ -6,6 +6,8 @@ import {
   PHOTO_MIME_TYPES,
   REPORTABLE_ASSET_STATUSES,
   REVIEWABLE_INCIDENT_STATUSES,
+  allowedDecisions,
+  requiredPhotoKinds,
   hasCapability,
   incidentCloseSchema,
   incidentCreateSchema,
@@ -65,6 +67,14 @@ function scopeFor(user: AuthUser): Prisma.IncidentWhereInput {
       { order: { pics: { some: { role: 'FIELD', userId: user.id } } } },
     ],
   };
+}
+
+/** Produk yang dipesan (unik, urut nama) untuk pilihan "produk yang seharusnya". */
+function orderedProducts(
+  items: { product: { id: string; name: string } }[],
+): { id: string; name: string }[] {
+  const byId = new Map(items.map((i) => [i.product.id, i.product]));
+  return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export function incidentsRouter(db: PrismaClient): Router {
@@ -153,6 +163,7 @@ export function incidentsRouter(db: PrismaClient): Router {
         },
         include: {
           customer: { select: { name: true } },
+          items: { select: { product: { select: { id: true, name: true } } } },
           pickLists: {
             where: { status: { in: ['DISPATCHED', 'RETURN_ISSUE'] } },
             select: {
@@ -179,6 +190,7 @@ export function incidentsRouter(db: PrismaClient): Router {
           .filter((i) => REPORTABLE_ASSET_STATUSES.includes(i.asset.status))
           .map((i) => ({ code: i.asset.code, productName: i.product.name }))
           .sort((a, b) => a.code.localeCompare(b.code)),
+        products: orderedProducts(o.items),
       }));
       res.json({ data });
     },
@@ -195,7 +207,12 @@ export function incidentsRouter(db: PrismaClient): Router {
         where: { reportToken: token },
         include: {
           order: {
-            select: { number: true, eventLocation: true, customer: { select: { name: true } } },
+            select: {
+              number: true,
+              eventLocation: true,
+              customer: { select: { name: true } },
+              items: { select: { product: { select: { id: true, name: true } } } },
+            },
           },
           pickList: {
             select: {
@@ -237,6 +254,7 @@ export function incidentsRouter(db: PrismaClient): Router {
           .filter((i) => REPORTABLE_ASSET_STATUSES.includes(i.asset.status))
           .map((i) => ({ code: i.asset.code, productName: i.product.name }))
           .sort((a, b) => a.code.localeCompare(b.code)),
+        products: orderedProducts(doc.order.items),
       };
       res.json({ data });
     },
@@ -315,6 +333,29 @@ export function incidentsRouter(db: PrismaClient): Router {
             asset.id,
           );
         }
+        if (input.kind === 'WRONG_ITEM') {
+          // Produk yang seharusnya harus produk yang dipesan, dan berbeda dari aset yang salah itu.
+          const ordered = await tx.orderItem.findFirst({
+            where: { orderId: active.orderId, productId: input.expectedProductId },
+            select: { id: true },
+          });
+          if (!ordered) {
+            throw new ScanRejected(
+              'PRODUCT_NOT_ON_ORDER',
+              'Produk yang seharusnya tidak termasuk dalam pesanan ini',
+              asset.id,
+              422,
+            );
+          }
+          if (input.expectedProductId === asset.productId) {
+            throw new ScanRejected(
+              'PRODUCT_NOT_WRONG',
+              'Aset ini sudah berproduk sesuai pesanan; gunakan laporan kerusakan bila rusak',
+              asset.id,
+              422,
+            );
+          }
+        }
         const incident = await tx.incident.create({
           data: {
             number: await nextIncidentNumber(tx),
@@ -322,6 +363,9 @@ export function incidentsRouter(db: PrismaClient): Router {
             orderId: active.orderId,
             pickListId: active.pickListId,
             reporterId: user.id,
+            kind: input.kind,
+            expectedProductId:
+              input.kind === 'WRONG_ITEM' ? (input.expectedProductId ?? null) : null,
             urgency: input.urgency,
             description: input.description,
             locationNote: input.locationNote ?? null,
@@ -345,7 +389,12 @@ export function incidentsRouter(db: PrismaClient): Router {
           action: 'incident.create',
           entity: 'incident',
           entityId: incident.id,
-          after: { number: incident.number, assetCode: asset.code, urgency: input.urgency },
+          after: {
+            number: incident.number,
+            kind: input.kind,
+            assetCode: asset.code,
+            urgency: input.urgency,
+          },
         });
         return incident.id;
       },
@@ -387,7 +436,15 @@ export function incidentsRouter(db: PrismaClient): Router {
           select: { kind: true },
         });
         // Sisakan slot untuk jenis foto wajib yang belum ada agar draft tidak buntu.
-        const missing = INCIDENT_PHOTO_KINDS.filter(
+        const required = requiredPhotoKinds(incident.kind);
+        if (!required.includes(kind) && incident.kind === 'WRONG_ITEM') {
+          throw new HttpError(
+            422,
+            'INVALID_PHOTO_KIND',
+            'Foto kerusakan tidak dipakai pada barang salah',
+          );
+        }
+        const missing = required.filter(
           (k) => k !== kind && !existing.some((p) => p.kind === k),
         ).length;
         if (existing.length + 1 + missing > MAX_INCIDENT_PHOTOS) {
@@ -461,12 +518,14 @@ export function incidentsRouter(db: PrismaClient): Router {
       const photos = kinds.length;
       if (
         photos > MAX_INCIDENT_PHOTOS ||
-        !INCIDENT_PHOTO_KINDS.every((k) => kinds.some((p) => p.kind === k))
+        !requiredPhotoKinds(incident.kind).every((k) => kinds.some((p) => p.kind === k))
       ) {
         throw new HttpError(
           422,
           'PHOTOS_REQUIRED',
-          'Laporan wajib memiliki foto barang, foto kerusakan, dan foto barang dengan stiker aset terlihat',
+          incident.kind === 'WRONG_ITEM'
+            ? 'Laporan wajib memiliki foto barang yang salah dan foto barang dengan stiker aset terlihat'
+            : 'Laporan wajib memiliki foto barang, foto kerusakan, dan foto barang dengan stiker aset terlihat',
         );
       }
       const { asset } = incident;
@@ -485,10 +544,17 @@ export function incidentsRouter(db: PrismaClient): Router {
           `Aset sudah punya insiden ${open.incident.number}`,
         );
       }
-      await moveAsset(tx, asset, 'ISSUE_ON_SITE', user.id, `Insiden ${incident.number}`, {
-        condition: 'DAMAGED',
-      });
-      if (asset.condition !== 'DAMAGED') {
+      // Barang salah: aset tidak rusak, kondisinya dibiarkan; hanya ditahan agar tidak ikut ditagih/dipakai.
+      const damaged = incident.kind === 'DAMAGE';
+      await moveAsset(
+        tx,
+        asset,
+        'ISSUE_ON_SITE',
+        user.id,
+        `Insiden ${incident.number}`,
+        damaged ? { condition: 'DAMAGED' } : undefined,
+      );
+      if (damaged && asset.condition !== 'DAMAGED') {
         await recordAssetEvent(tx, {
           assetId: asset.id,
           type: 'CONDITION_CHANGED',
@@ -516,6 +582,7 @@ export function incidentsRouter(db: PrismaClient): Router {
           number: incident.number,
           assetCode: asset.code,
           urgency: incident.urgency,
+          kind: incident.kind,
         },
         exclude: user.id,
       });
@@ -605,6 +672,13 @@ export function incidentsRouter(db: PrismaClient): Router {
           'Insiden tidak sedang menunggu keputusan',
         );
       }
+      if (!allowedDecisions(incident.kind).includes(input.decision)) {
+        throw new HttpError(
+          422,
+          'DECISION_NOT_ALLOWED',
+          'Laporan barang salah hanya dapat diputuskan tukar (penggantian) atau ditolak',
+        );
+      }
       const from = incident.status;
       const note = input.note ?? null;
       const base = {
@@ -690,7 +764,8 @@ export function incidentsRouter(db: PrismaClient): Router {
             orderId: incident.orderId,
             pickListId: incident.pickListId,
             oldAssetId: incident.assetId,
-            productId: incident.asset.productId,
+            // Barang salah: kirim produk yang seharusnya, bukan produk dari aset yang salah itu.
+            productId: incident.expectedProductId ?? incident.asset.productId,
             createdBy: user.id,
           },
         });

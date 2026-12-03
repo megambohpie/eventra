@@ -15,6 +15,13 @@ const optionalText = (max: number) =>
 export const INCIDENT_URGENCIES = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const;
 export type IncidentUrgency = (typeof INCIDENT_URGENCIES)[number];
 
+/**
+ * Jenis laporan: DAMAGE = aset rusak; WRONG_ITEM = produk yang dibawa salah (sudah di lokasi). Pada WRONG_ITEM
+ * aset yang discan TIDAK rusak; ia ditukar dengan produk yang seharusnya (`expectedProductId`) lalu dikembalikan.
+ */
+export const INCIDENT_KINDS = ['DAMAGE', 'WRONG_ITEM'] as const;
+export type IncidentKind = (typeof INCIDENT_KINDS)[number];
+
 export const INCIDENT_STATUSES = [
   'DRAFT',
   'REPORTED',
@@ -85,6 +92,16 @@ export const MAX_INCIDENT_PHOTOS = 5;
 /** Foto wajib laporan kerusakan: barang, bagian rusak, dan barang dengan stiker aset terlihat. */
 export const INCIDENT_PHOTO_KINDS = ['ITEM', 'DAMAGE', 'STICKER'] as const;
 export type IncidentPhotoKind = (typeof INCIDENT_PHOTO_KINDS)[number];
+
+/** Jenis foto yang wajib per jenis laporan (barang salah tidak punya bagian rusak). */
+export function requiredPhotoKinds(kind: IncidentKind): readonly IncidentPhotoKind[] {
+  return kind === 'WRONG_ITEM' ? ['ITEM', 'STICKER'] : INCIDENT_PHOTO_KINDS;
+}
+
+/** Keputusan admin yang masuk akal per jenis laporan (barang salah: hanya tukar atau tolak). */
+export function allowedDecisions(kind: IncidentKind): readonly IncidentDecision[] {
+  return kind === 'WRONG_ITEM' ? ['REPLACE', 'REJECT'] : INCIDENT_DECISIONS;
+}
 export const incidentPhotoKindSchema = z.enum(INCIDENT_PHOTO_KINDS);
 
 export const INCIDENT_STATUS_BADGE: Record<IncidentStatus, BadgeVariant> = {
@@ -136,6 +153,9 @@ export const incidentCreateSchema = z
   .object({
     /** Nomor pesanan yang sedang berjalan; wajib agar laporan tertaut ke pesanan yang benar. */
     orderNumber: z.string().trim().toUpperCase().min(3).max(40),
+    kind: z.enum(INCIDENT_KINDS).default('DAMAGE'),
+    /** Produk yang seharusnya dibawa; wajib untuk WRONG_ITEM. */
+    expectedProductId: z.uuid().optional(),
     qrToken: qrToken.optional(),
     assetCode: assetCode.optional(),
     urgency: z.enum(INCIDENT_URGENCIES),
@@ -145,6 +165,10 @@ export const incidentCreateSchema = z
   .refine((v) => Boolean(v.qrToken) !== Boolean(v.assetCode), {
     path: ['qrToken'],
     message: 'Isi tepat satu: token QR atau kode aset',
+  })
+  .refine((v) => (v.kind === 'WRONG_ITEM') === Boolean(v.expectedProductId), {
+    path: ['expectedProductId'],
+    message: 'Produk yang seharusnya hanya diisi (dan wajib) untuk laporan barang salah',
   });
 export type IncidentCreateInput = z.input<typeof incidentCreateSchema>;
 
@@ -275,6 +299,8 @@ export interface ReportableOrderDto {
   eventLocation: string;
   /** Aset pesanan ini yang sedang di luar gudang dan masih bisa dilaporkan. */
   assets: { code: string; productName: string }[];
+  /** Produk yang dipesan; pilihan "produk yang seharusnya" untuk laporan barang salah. */
+  products: { id: string; name: string }[];
 }
 
 /** Isi surat jalan hasil scan QR: aset di dokumen itu yang masih dapat dilaporkan kerusakannya. */
@@ -285,6 +311,7 @@ export interface DeliveryNoteReportDto {
   customerName: string;
   eventLocation: string;
   assets: { code: string; productName: string }[];
+  products: { id: string; name: string }[];
 }
 
 export interface ReplacementTaskDto {
@@ -297,6 +324,7 @@ export interface ReplacementTaskDto {
   orderId: string;
   orderNumber: string;
   eventLocation: string;
+  /** Produk yang harus dikirim sebagai pengganti (pada barang salah: produk yang seharusnya). */
   productId: string;
   productName: string;
   oldAsset: { id: string; code: string };
@@ -337,11 +365,14 @@ export interface IncidentEventDto {
 export interface IncidentSummaryDto {
   id: string;
   number: string;
+  kind: IncidentKind;
   status: IncidentStatus;
   urgency: IncidentUrgency;
   assetId: string;
   assetCode: string;
   productName: string;
+  /** Hanya untuk WRONG_ITEM: produk yang seharusnya dibawa. */
+  expectedProduct: { id: string; name: string } | null;
   orderId: string;
   orderNumber: string;
   customerName: string;

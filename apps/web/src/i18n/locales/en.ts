@@ -842,7 +842,12 @@ export const en = {
     addPhoto: 'Add photo',
     photoAdded: 'Photo added',
     noPhotos: 'No photos',
+    kinds: { DAMAGE: 'Damaged asset', WRONG_ITEM: 'Wrong item brought' },
+    expectedProduct: 'Expected product',
+    photosRequiredHintWrong:
+      'Required: a photo of the wrong item brought and a photo with the asset sticker visible.',
     photoKinds: {
+      ITEM_WRONG: 'Photo of the wrong item brought',
       ITEM: 'Photo of the item',
       DAMAGE: 'Photo of the damage',
       STICKER: 'Item with the asset sticker visible',

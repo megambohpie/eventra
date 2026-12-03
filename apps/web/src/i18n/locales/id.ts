@@ -849,7 +849,12 @@ export const id: Messages<typeof en> = {
     addPhoto: 'Tambah foto',
     photoAdded: 'Foto ditambahkan',
     noPhotos: 'Tidak ada foto',
+    kinds: { DAMAGE: 'Aset rusak', WRONG_ITEM: 'Salah bawa barang' },
+    expectedProduct: 'Produk yang seharusnya',
+    photosRequiredHintWrong:
+      'Wajib: foto barang yang terbawa (salah) dan foto barang dengan stiker aset terlihat.',
     photoKinds: {
+      ITEM_WRONG: 'Foto barang yang terbawa (salah)',
       ITEM: 'Foto barang',
       DAMAGE: 'Foto kerusakan',
       STICKER: 'Foto barang dengan stiker aset terlihat',

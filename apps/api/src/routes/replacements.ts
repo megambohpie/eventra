@@ -177,7 +177,9 @@ export function replacementsRouter(db: PrismaClient): Router {
             if (asset.productId !== task.productId) {
               throw new ScanRejected(
                 'SCAN_PRODUCT_MISMATCH',
-                'Aset pengganti harus berproduk sama dengan aset yang rusak',
+                task.incident.kind === 'WRONG_ITEM'
+                  ? 'Aset pengganti harus berproduk yang seharusnya dibawa (sesuai pesanan)'
+                  : 'Aset pengganti harus berproduk sama dengan aset yang rusak',
                 asset.id,
               );
             }
@@ -502,15 +504,25 @@ export function replacementsRouter(db: PrismaClient): Router {
             },
           });
           await lockIncident(tx, task.incidentId);
+          // Barang salah: aset lama tidak rusak sehingga tak perlu servis/pemeriksaan; insiden langsung
+          // tuntas dan aset lama kembali AVAILABLE saat gudang menerimanya (tidak tertahan di karantina).
+          const wrongItem = task.incident.kind === 'WRONG_ITEM';
+          const finalStatus = wrongItem ? 'CLOSED' : 'REPLACED';
           await tx.incident.update({
             where: { id: task.incidentId },
-            data: { status: 'REPLACED' },
+            data: wrongItem
+              ? {
+                  status: finalStatus,
+                  closedAt: now,
+                  closeNote: `Barang ditukar dengan ${asset.code}`,
+                }
+              : { status: finalStatus },
           });
           await recordIncidentStatus(
             tx,
             task.incidentId,
             'REPLACEMENT_IN_PROGRESS',
-            'REPLACED',
+            finalStatus,
             user.id,
             `Pengganti ${asset.code} diterima`,
           );

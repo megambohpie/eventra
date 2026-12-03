@@ -4,7 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { Link, useParams } from 'react-router-dom';
 import { cancelReplacement, getIncident, submitIncident } from '@eventra/api-client';
 import {
-  INCIDENT_PHOTO_KINDS,
+  requiredPhotoKinds,
   REVIEWABLE_INCIDENT_STATUSES,
   type IncidentDto,
 } from '@eventra/shared';
@@ -68,7 +68,7 @@ function Detail({ incident, reload }: { incident: IncidentDto; reload: () => voi
   const canSubmit =
     isDraft &&
     can('incident.report') &&
-    INCIDENT_PHOTO_KINDS.every((k) => incident.photos.some((p) => p.kind === k));
+    requiredPhotoKinds(incident.kind).every((k) => incident.photos.some((p) => p.kind === k));
 
   const submit = async () => {
     try {
@@ -119,6 +119,9 @@ function Detail({ incident, reload }: { incident: IncidentDto; reload: () => voi
         </PageHeader>
 
         <div className="ev-detail__badges">
+          {incident.kind === 'WRONG_ITEM' && (
+            <span className="badge badge-warning">{t('incidents.kinds.WRONG_ITEM')}</span>
+          )}
           <IncidentStatusBadge status={incident.status} />
           <UrgencyBadge urgency={incident.urgency} />
         </div>
@@ -143,6 +146,12 @@ function Detail({ incident, reload }: { incident: IncidentDto; reload: () => voi
               <ConditionBadge condition={incident.assetCondition} />
             </dd>
           </div>
+          {incident.expectedProduct && (
+            <div className="ev-dl__row">
+              <dt className="ev-dl__term">{t('incidents.expectedProduct')}</dt>
+              <dd className="ev-dl__desc">{incident.expectedProduct.name}</dd>
+            </div>
+          )}
           <div className="ev-dl__row">
             <dt className="ev-dl__term">{t('incidents.order')}</dt>
             <dd className="ev-dl__desc">
@@ -204,6 +213,7 @@ function Detail({ incident, reload }: { incident: IncidentDto; reload: () => voi
         </h2>
         <IncidentPhotos
           incidentId={incident.id}
+          kind={incident.kind}
           photos={incident.photos}
           canUpload={isDraft && can('incident.report')}
           onChanged={reload}
@@ -297,7 +307,12 @@ function Detail({ incident, reload }: { incident: IncidentDto; reload: () => voi
       </PageCard>
 
       {dialog === 'review' && (
-        <ReviewModal incidentId={incident.id} onClose={() => setDialog(null)} onChanged={reload} />
+        <ReviewModal
+          incidentId={incident.id}
+          kind={incident.kind}
+          onClose={() => setDialog(null)}
+          onChanged={reload}
+        />
       )}
       {dialog === 'close' && (
         <CloseModal incidentId={incident.id} onClose={() => setDialog(null)} onChanged={reload} />

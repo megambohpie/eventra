@@ -3,10 +3,11 @@ import { mdiCamera } from '@mdi/js';
 import { useTranslation } from 'react-i18next';
 import { getIncidentPhoto, uploadIncidentPhoto } from '@eventra/api-client';
 import {
-  INCIDENT_PHOTO_KINDS,
   MAX_INCIDENT_PHOTOS,
   MAX_PHOTO_BYTES,
   PHOTO_MIME_TYPES,
+  requiredPhotoKinds,
+  type IncidentKind,
   type IncidentPhotoKind,
 } from '@eventra/shared';
 import { api } from '@/api';
@@ -45,6 +46,7 @@ function PhotoThumb({ incidentId, photoId }: { incidentId: string; photoId: stri
 
 interface IncidentPhotosProps {
   incidentId: string;
+  kind: IncidentKind;
   photos: { id: string; kind: IncidentPhotoKind }[];
   /** Unggah hanya saat laporan masih draft; setelah dikirim bukti tidak berubah. */
   canUpload: boolean;
@@ -52,7 +54,13 @@ interface IncidentPhotosProps {
 }
 
 /** Bukti foto insiden: wajib foto barang, kerusakan, dan barang dengan stiker aset (maks. 5 total; final di backend). */
-export function IncidentPhotos({ incidentId, photos, canUpload, onChanged }: IncidentPhotosProps) {
+export function IncidentPhotos({
+  incidentId,
+  kind: incidentKind,
+  photos,
+  canUpload,
+  onChanged,
+}: IncidentPhotosProps) {
   const { t } = useTranslation();
   const input = useRef<HTMLInputElement>(null);
   const target = useRef<IncidentPhotoKind>('ITEM');
@@ -86,13 +94,27 @@ export function IncidentPhotos({ incidentId, photos, canUpload, onChanged }: Inc
 
   return (
     <div className="ev-photo-kinds">
-      {canUpload && <p className="ev-hint">{t('incidents.photosRequiredHint')}</p>}
+      {canUpload && (
+        <p className="ev-hint">
+          {t(
+            incidentKind === 'WRONG_ITEM'
+              ? 'incidents.photosRequiredHintWrong'
+              : 'incidents.photosRequiredHint',
+          )}
+        </p>
+      )}
       <input ref={input} type="file" hidden accept={PHOTO_MIME_TYPES.join(',')} onChange={pick} />
-      {INCIDENT_PHOTO_KINDS.map((kind) => {
+      {requiredPhotoKinds(incidentKind).map((kind) => {
         const own = photos.filter((p) => p.kind === kind);
         return (
           <div key={kind} className="ev-photo-kinds__group" data-missing={own.length === 0}>
-            <span className="ev-photo-kinds__label">{t(`incidents.photoKinds.${kind}`)}</span>
+            <span className="ev-photo-kinds__label">
+              {t(
+                incidentKind === 'WRONG_ITEM' && kind === 'ITEM'
+                  ? 'incidents.photoKinds.ITEM_WRONG'
+                  : `incidents.photoKinds.${kind}`,
+              )}
+            </span>
             <div className="ev-thumbs ev-thumbs--start">
               {own.map((p) => (
                 <PhotoThumb key={p.id} incidentId={incidentId} photoId={p.id} />

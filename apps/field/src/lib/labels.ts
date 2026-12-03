@@ -2,6 +2,7 @@ import type {
   AssetCondition,
   AssetStatus,
   IncidentDecision,
+  IncidentKind,
   IncidentStatus,
   IncidentPhotoKind,
   IncidentUrgency,
@@ -52,6 +53,17 @@ export const ASSET_STATUS_LABEL: Record<AssetStatus, string> = {
   RETIRED: 'Pensiun',
   ISSUE_ON_SITE: 'Bermasalah di lokasi',
 };
+
+export const INCIDENT_KIND_LABEL: Record<IncidentKind, string> = {
+  DAMAGE: 'Aset rusak',
+  WRONG_ITEM: 'Salah bawa barang',
+};
+
+/** Label foto "barang" berbeda menurut jenis: pada barang salah, yang difoto adalah barang yang terbawa. */
+export function incidentPhotoLabel(kind: IncidentKind, photo: IncidentPhotoKind): string {
+  if (kind === 'WRONG_ITEM' && photo === 'ITEM') return 'Foto barang yang terbawa (salah)';
+  return INCIDENT_PHOTO_LABEL[photo];
+}
 
 export const INCIDENT_PHOTO_LABEL: Record<IncidentPhotoKind, string> = {
   ITEM: 'Foto barang',

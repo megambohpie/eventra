@@ -554,6 +554,116 @@ describe('Fase 05 — insiden, servis, aset pengganti', () => {
     }
   });
 
+  it('barang salah bawa: tukar dengan produk seharusnya tanpa servis; aset lama kembali tersedia', async () => {
+    const c = await setup();
+    const { product, assets } = await seedProduct('Kursi Hitam', 2);
+    const { product: wanted, assets: wantedAssets } = await seedProduct('Kursi Putih', 1);
+    const [wrong] = assets;
+    const [right] = wantedAssets;
+    if (!wrong || !right) throw new Error('seed');
+    const { orderId, pickId } = await dispatched(c, product.id, assets, 1);
+    // Produk yang seharusnya juga ada pada pesanan (kuantitas dipesan, tetapi yang terbawa produk lain).
+    await db.orderItem.create({
+      data: { orderId, productId: wanted.id, quantity: 1, unitPrice: 0n },
+    });
+
+    const draft = (body: object) =>
+      post(c, c.field, '/incidents', {
+        orderNumber: orderNo,
+        qrToken: wrong.qrToken,
+        urgency: 'MEDIUM',
+        description: 'Terbawa kursi hitam, harusnya putih',
+        ...body,
+      });
+    // Wajib menyebut produk yang seharusnya; harus produk pesanan dan berbeda dari aset yang salah.
+    expect((await draft({ kind: 'WRONG_ITEM' })).status).toBe(400);
+    const other = await seedProduct('Meja', 1);
+    expect(
+      errorCode(await draft({ kind: 'WRONG_ITEM', expectedProductId: other.product.id })),
+    ).toBe('PRODUCT_NOT_ON_ORDER');
+    expect(errorCode(await draft({ kind: 'WRONG_ITEM', expectedProductId: product.id }))).toBe(
+      'PRODUCT_NOT_WRONG',
+    );
+    const created = await draft({ kind: 'WRONG_ITEM', expectedProductId: wanted.id });
+    expect(created.status).toBe(201);
+    const id = data<IncidentDto>(created).id;
+    expect(data<IncidentDto>(created)).toMatchObject({
+      kind: 'WRONG_ITEM',
+      expectedProduct: { id: wanted.id, name: 'Kursi Putih' },
+    });
+
+    const photo = (kind: string) =>
+      request(c.app)
+        .post(`${V1}/incidents/${id}/photos`)
+        .query({ kind })
+        .set(auth(c.field))
+        .set('Content-Type', 'image/jpeg')
+        .send(JPEG);
+    // Tanpa foto kerusakan: cukup foto barang + stiker.
+    expect((await photo('DAMAGE')).status).toBe(422);
+    expect((await photo('ITEM')).status).toBe(201);
+    expect(errorCode(await post(c, c.field, `/incidents/${id}/submit`))).toBe('PHOTOS_REQUIRED');
+    expect((await photo('STICKER')).status).toBe(201);
+    expect((await post(c, c.field, `/incidents/${id}/submit`)).status).toBe(200);
+    // Aset ditahan tetapi tidak ditandai rusak.
+    expect(await db.asset.findUniqueOrThrow({ where: { id: wrong.id } })).toMatchObject({
+      status: 'ISSUE_ON_SITE',
+      condition: 'GOOD',
+    });
+
+    // Hanya tukar atau tolak.
+    expect(
+      errorCode(
+        await post(c, c.admin, `/incidents/${id}/review`, { decision: 'GUIDANCE', note: 'coba' }),
+      ),
+    ).toBe('DECISION_NOT_ALLOWED');
+    const review = await post(c, c.admin, `/incidents/${id}/review`, { decision: 'REPLACE' });
+    expect(review.status).toBe(200);
+    const task = data<IncidentDto>(review).replacement;
+    if (!task) throw new Error('task');
+    expect(task).toMatchObject({ productId: wanted.id, productName: 'Kursi Putih' });
+
+    const scan = (qrToken: string, action: 'PICK' | 'VERIFY') =>
+      post(c, c.warehouse, `/replacement-tasks/${task.id}/scan`, { action, qrToken });
+    // Pengganti harus produk yang seharusnya, bukan produk yang sama dengan aset salah.
+    expect(errorCode(await scan(assets[1]?.qrToken ?? '', 'PICK'))).toBe('SCAN_PRODUCT_MISMATCH');
+    expect((await scan(right.qrToken, 'PICK')).status).toBe(200);
+    expect((await scan(right.qrToken, 'VERIFY')).status).toBe(200);
+    expect((await post(c, c.warehouse, `/replacement-tasks/${task.id}/dispatch`)).status).toBe(200);
+    const received = await post(c, c.field, `/replacement-tasks/${task.id}/receive`, {
+      qrToken: right.qrToken,
+      condition: 'GOOD',
+    });
+    expect(received.status).toBe(200);
+    // Tanpa servis: insiden langsung tuntas.
+    const closed = data<IncidentDto>(await get(c, c.admin, `/incidents/${id}`));
+    expect(closed.status).toBe('CLOSED');
+    expect(closed.events.map((e) => e.toStatus)).toEqual([
+      'DRAFT',
+      'REPORTED',
+      'REPLACEMENT_IN_PROGRESS',
+      'CLOSED',
+    ]);
+
+    // Aset yang salah diserahkan lalu diterima gudang: langsung AVAILABLE (tidak karantina).
+    expect(
+      (await post(c, c.field, `/replacement-tasks/${task.id}/return-old`, { note: 'dibawa kurir' }))
+        .status,
+    ).toBe(200);
+    expect(
+      (
+        await post(c, c.warehouse, `/pick-lists/${pickId}/return/scan`, {
+          qrToken: wrong.qrToken,
+          condition: 'GOOD',
+        })
+      ).status,
+    ).toBe(200);
+    expect(await db.asset.findUniqueOrThrow({ where: { id: wrong.id } })).toMatchObject({
+      status: 'AVAILABLE',
+      condition: 'GOOD',
+    });
+  });
+
   it('tolak mengembalikan aset; teknisi membuat tiket di lokasi; panduan lalu tuntas', async () => {
     const c = await setup();
     const { product, assets } = await seedProduct('Speaker', 3);

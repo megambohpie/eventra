@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { mdiCheck } from '@mdi/js';
 import { useTranslation } from 'react-i18next';
 import { reviewIncident } from '@eventra/api-client';
-import { INCIDENT_DECISIONS, type IncidentDecision } from '@eventra/shared';
+import { allowedDecisions, type IncidentDecision, type IncidentKind } from '@eventra/shared';
 import { api } from '@/api';
 import { Button } from '@/components/ui/Button';
 import { FormField } from '@/components/ui/FormField';
@@ -11,14 +11,16 @@ import { notify } from '@/lib/notifications';
 
 interface ReviewModalProps {
   incidentId: string;
+  kind: IncidentKind;
   onClose: () => void;
   onChanged: () => void;
 }
 
 /** Keputusan admin: panduan perbaikan, kunjungan teknisi, tolak (alasan wajib), atau penggantian. */
-export function ReviewModal({ incidentId, onClose, onChanged }: ReviewModalProps) {
+export function ReviewModal({ incidentId, kind, onClose, onChanged }: ReviewModalProps) {
   const { t } = useTranslation();
-  const [decision, setDecision] = useState<IncidentDecision>('GUIDANCE');
+  const decisions = allowedDecisions(kind);
+  const [decision, setDecision] = useState<IncidentDecision>(decisions[0] ?? 'GUIDANCE');
   const [note, setNote] = useState('');
   const [technicianName, setTechnicianName] = useState('');
   const [saving, setSaving] = useState(false);
@@ -52,7 +54,7 @@ export function ReviewModal({ incidentId, onClose, onChanged }: ReviewModalProps
             value={decision}
             onChange={(e) => setDecision(e.target.value as IncidentDecision)}
           >
-            {INCIDENT_DECISIONS.map((d) => (
+            {decisions.map((d) => (
               <option key={d} value={d}>
                 {t(`incidents.decisions.${d}`)}
               </option>

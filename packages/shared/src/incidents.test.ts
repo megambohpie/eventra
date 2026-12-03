@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  allowedDecisions,
   incidentCreateSchema,
+  requiredPhotoKinds,
   incidentReviewSchema,
   serviceTicketCompleteSchema,
 } from './incidents';
@@ -63,5 +65,28 @@ describe('incidents — RBAC', () => {
     expect(hasCapability('WAREHOUSE', 'incident.review')).toBe(false);
     expect(hasCapability('OPS_COORDINATOR', 'incident.review')).toBe(true);
     expect(hasCapability('ADMIN', 'replacement.receive')).toBe(true);
+  });
+
+  it('laporan barang salah wajib menyebut produk yang seharusnya dan tanpa foto kerusakan', () => {
+    const base = {
+      orderNumber: 'ORD-001',
+      urgency: 'HIGH',
+      description: 'Dibawa kursi, harusnya sofa',
+      qrToken: QR,
+    } as const;
+    const product = '3f2b8a52-6f5e-4a53-9a5e-6f1d3c8f9b11';
+    expect(incidentCreateSchema.safeParse({ ...base, kind: 'WRONG_ITEM' }).success).toBe(false);
+    expect(
+      incidentCreateSchema.safeParse({ ...base, kind: 'WRONG_ITEM', expectedProductId: product })
+        .success,
+    ).toBe(true);
+    // Laporan kerusakan tidak boleh membawa produk yang seharusnya.
+    expect(incidentCreateSchema.safeParse({ ...base, expectedProductId: product }).success).toBe(
+      false,
+    );
+    expect(incidentCreateSchema.parse(base).kind).toBe('DAMAGE');
+    expect(requiredPhotoKinds('WRONG_ITEM')).toEqual(['ITEM', 'STICKER']);
+    expect(requiredPhotoKinds('DAMAGE')).toContain('DAMAGE');
+    expect(allowedDecisions('WRONG_ITEM')).toEqual(['REPLACE', 'REJECT']);
   });
 });

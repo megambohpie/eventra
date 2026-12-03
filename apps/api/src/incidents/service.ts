@@ -192,7 +192,9 @@ export function toTicketDto(t: TicketRow, withCost: boolean): ServiceTicketDto {
 }
 
 export const replacementInclude = {
-  incident: { select: { number: true, urgency: true } },
+  incident: {
+    select: { number: true, urgency: true, expectedProduct: { select: { name: true } } },
+  },
   order: { select: { number: true, eventLocation: true } },
   oldAsset: { select: { id: true, code: true, product: { select: { name: true } } } },
   replacementAsset: { select: { id: true, code: true } },
@@ -235,7 +237,7 @@ export async function toReplacementDtos(
       orderNumber: r.order.number,
       eventLocation: r.order.eventLocation,
       productId: r.productId,
-      productName: r.oldAsset.product.name,
+      productName: r.incident.expectedProduct?.name ?? r.oldAsset.product.name,
       oldAsset: { id: r.oldAsset.id, code: r.oldAsset.code },
       replacementAsset: r.replacementAsset
         ? { id: r.replacementAsset.id, code: r.replacementAsset.code }
@@ -260,6 +262,7 @@ export async function loadReplacement(db: Db, id: string): Promise<ReplacementRo
 
 export const incidentSummaryInclude = {
   asset: { select: { code: true, product: { select: { name: true } } } },
+  expectedProduct: { select: { id: true, name: true } },
   order: { select: { number: true, eventLocation: true, customer: { select: { name: true } } } },
   reporter: { select: { name: true } },
   _count: { select: { photos: true } },
@@ -271,11 +274,13 @@ export function toIncidentSummary(i: SummaryRow): IncidentSummaryDto {
   return {
     id: i.id,
     number: i.number,
+    kind: i.kind,
     status: i.status,
     urgency: i.urgency,
     assetId: i.assetId,
     assetCode: i.asset.code,
     productName: i.asset.product.name,
+    expectedProduct: i.expectedProduct,
     orderId: i.orderId,
     orderNumber: i.order.number,
     customerName: i.order.customer.name,
@@ -289,6 +294,7 @@ export function toIncidentSummary(i: SummaryRow): IncidentSummaryDto {
 }
 
 export const incidentInclude = {
+  expectedProduct: { select: { id: true, name: true } },
   asset: {
     select: { code: true, status: true, condition: true, product: { select: { name: true } } },
   },
@@ -320,11 +326,13 @@ export async function toIncidentDto(
   return {
     id: i.id,
     number: i.number,
+    kind: i.kind,
     status: i.status,
     urgency: i.urgency,
     assetId: i.assetId,
     assetCode: i.asset.code,
     productName: i.asset.product.name,
+    expectedProduct: i.expectedProduct,
     orderId: i.orderId,
     orderNumber: i.order.number,
     customerName: i.order.customer.name,

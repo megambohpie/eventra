@@ -13,13 +13,13 @@ export function DeliveryNoteReportPage() {
 
   if (data === null) {
     return (
-      <Screen title="Lapor kerusakan" back>
+      <Screen title="Lapor masalah" back>
         {loading ? <Loading /> : <ErrorState message={error ?? 'Gagal memuat'} onRetry={reload} />}
       </Screen>
     );
   }
   return (
-    <Screen title="Lapor kerusakan" back>
+    <Screen title="Lapor masalah" back>
       <Card>
         <Muted>
           {data.documentNumber} · {data.orderNumber}
@@ -28,7 +28,11 @@ export function DeliveryNoteReportPage() {
           {data.customerName} · {data.eventLocation}
         </Muted>
       </Card>
-      <IncidentReportForm orderNumber={data.orderNumber} assets={data.assets} />
+      <IncidentReportForm
+        orderNumber={data.orderNumber}
+        assets={data.assets}
+        products={data.products}
+      />
     </Screen>
   );
 }
@@ -40,14 +44,14 @@ export function IncidentNewPage() {
 
   if (data === null) {
     return (
-      <Screen title="Lapor kerusakan" back>
+      <Screen title="Lapor masalah" back>
         {loading ? <Loading /> : <ErrorState message={error ?? 'Gagal memuat'} onRetry={reload} />}
       </Screen>
     );
   }
   const order = data.find((o) => o.number === orderNumber);
   return (
-    <Screen title="Lapor kerusakan" back>
+    <Screen title="Lapor masalah" back>
       <Muted>Tip: pindai QR pada surat jalan agar pesanan dan aset terisi otomatis.</Muted>
       <Choice
         label="Pesanan aktif"
@@ -62,7 +66,12 @@ export function IncidentNewPage() {
         onChange={setOrderNumber}
       />
       {order && (
-        <IncidentReportForm key={order.number} orderNumber={order.number} assets={order.assets} />
+        <IncidentReportForm
+          key={order.number}
+          orderNumber={order.number}
+          assets={order.assets}
+          products={order.products}
+        />
       )}
     </Screen>
   );

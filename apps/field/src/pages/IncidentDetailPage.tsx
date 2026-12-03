@@ -8,11 +8,11 @@ import {
   uploadIncidentPhoto,
 } from '@eventra/api-client';
 import {
-  INCIDENT_PHOTO_KINDS,
   INCIDENT_STATUS_BADGE,
   INCIDENT_URGENCY_BADGE,
   REPLACEMENT_STATUS_BADGE,
   SERVICE_TICKET_STATUS_BADGE,
+  requiredPhotoKinds,
   type IncidentPhotoKind,
 } from '@eventra/shared';
 import { api } from '@/api';
@@ -28,8 +28,9 @@ import { useAsync } from '@/hooks/useAsync';
 import { formatDateTime } from '@/lib/format';
 import {
   DECISION_LABEL,
-  INCIDENT_PHOTO_LABEL,
+  INCIDENT_KIND_LABEL,
   INCIDENT_STATUS_LABEL,
+  incidentPhotoLabel,
   REPLACEMENT_STATUS_LABEL,
   SERVICE_TICKET_STATUS_LABEL,
   URGENCY_LABEL,
@@ -82,11 +83,17 @@ export function IncidentDetailPage() {
 
   const incident = data;
   const isDraft = incident.status === 'DRAFT' && (access.reportIncident || portal !== null);
-  const missing = INCIDENT_PHOTO_KINDS.filter((k) => !incident.photos.some((p) => p.kind === k));
+  const wrong = incident.kind === 'WRONG_ITEM';
+  const photoKinds = requiredPhotoKinds(incident.kind);
+  const missing = photoKinds.filter((k) => !incident.photos.some((p) => p.kind === k));
 
   const sendDraft = async () => {
     if (missing.some((k) => !added[k])) {
-      notifyError('Lampirkan foto barang, foto kerusakan, dan foto barang dengan stiker aset.');
+      notifyError(
+        wrong
+          ? 'Lampirkan foto barang yang terbawa dan foto barang dengan stiker aset.'
+          : 'Lampirkan foto barang, foto kerusakan, dan foto barang dengan stiker aset.',
+      );
       return;
     }
     for (const kind of missing) {
@@ -103,6 +110,7 @@ export function IncidentDetailPage() {
     <Screen title={incident.number} back onRefresh={reload}>
       <Card>
         <div className="ev-badges">
+          {wrong && <Badge variant="warning">{INCIDENT_KIND_LABEL[incident.kind]}</Badge>}
           <Badge variant={INCIDENT_STATUS_BADGE[incident.status]}>
             {INCIDENT_STATUS_LABEL[incident.status]}
           </Badge>
@@ -110,7 +118,13 @@ export function IncidentDetailPage() {
             {URGENCY_LABEL[incident.urgency]}
           </Badge>
         </div>
-        <Row label="Aset" value={`${incident.assetCode} · ${incident.productName}`} />
+        <Row
+          label={wrong ? 'Aset yang salah' : 'Aset'}
+          value={`${incident.assetCode} · ${incident.productName}`}
+        />
+        {incident.expectedProduct && (
+          <Row label="Seharusnya" value={incident.expectedProduct.name} />
+        )}
         <Row label="Pesanan" value={incident.orderNumber} />
         <Row label="Lokasi" value={incident.eventLocation} />
         <Row label="Pelapor" value={incident.reporter} />
@@ -127,12 +141,12 @@ export function IncidentDetailPage() {
       </Section>
 
       <Section title="Foto">
-        {INCIDENT_PHOTO_KINDS.map((kind) => {
+        {photoKinds.map((kind) => {
           const own = incident.photos.filter((p) => p.kind === kind);
           if (own.length === 0 && isDraft) return null;
           return (
             <Card key={kind}>
-              <Strong>{INCIDENT_PHOTO_LABEL[kind]}</Strong>
+              <Strong>{incidentPhotoLabel(incident.kind, kind)}</Strong>
               <div className="ev-thumbs">
                 {own.map((p) => (
                   <PhotoThumb key={p.id} incidentId={incident.id} photoId={p.id} />
@@ -150,7 +164,7 @@ export function IncidentDetailPage() {
           {missing.map((kind) => (
             <PhotoSlot
               key={kind}
-              label={INCIDENT_PHOTO_LABEL[kind]}
+              label={incidentPhotoLabel(incident.kind, kind)}
               file={added[kind]}
               onChange={(file) => setAdded((prev) => ({ ...prev, [kind]: file }))}
             />
