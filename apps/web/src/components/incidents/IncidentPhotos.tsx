@@ -5,11 +5,13 @@ import { getIncidentPhoto, uploadIncidentPhoto } from '@eventra/api-client';
 import {
   INCIDENT_PHOTO_KINDS,
   MAX_INCIDENT_PHOTOS,
+  MAX_PHOTO_BYTES,
   PHOTO_MIME_TYPES,
   type IncidentPhotoKind,
 } from '@eventra/shared';
 import { api } from '@/api';
 import { Button } from '@/components/ui/Button';
+import { compressImage } from '@/lib/image';
 import { notify, notifyError } from '@/lib/notifications';
 
 function PhotoThumb({ incidentId, photoId }: { incidentId: string; photoId: string }) {
@@ -72,7 +74,7 @@ export function IncidentPhotos({ incidentId, photos, canUpload, onChanged }: Inc
     const kind = target.current;
     setBusy(kind);
     try {
-      await uploadIncidentPhoto(api, incidentId, file, kind);
+      await uploadIncidentPhoto(api, incidentId, await compressImage(file, MAX_PHOTO_BYTES), kind);
       notify('success', t('incidents.photoAdded'));
       onChanged();
     } catch {

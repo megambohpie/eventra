@@ -6,6 +6,7 @@ import { MAX_PHOTO_BYTES, PHOTO_MIME_TYPES } from '@eventra/shared';
 import { api } from '@/api';
 import { Button } from '@/components/ui/Button';
 import { FormField } from '@/components/ui/FormField';
+import { compressImage } from '@/lib/image';
 import { notifyError } from '@/lib/notifications';
 
 interface ProductPhotoFieldProps {
@@ -59,7 +60,7 @@ export function ProductPhotoField({
     };
   }, [picked]);
 
-  const pick = (event: ChangeEvent<HTMLInputElement>) => {
+  const pick = async (event: ChangeEvent<HTMLInputElement>) => {
     const chosen = event.target.files?.[0];
     event.target.value = '';
     if (!chosen) return;
@@ -67,11 +68,12 @@ export function ProductPhotoField({
       notifyError(t('errors.INVALID_IMAGE'));
       return;
     }
-    if (chosen.size > MAX_PHOTO_BYTES) {
+    const compressed = await compressImage(chosen, MAX_PHOTO_BYTES);
+    if (compressed.size > MAX_PHOTO_BYTES) {
       notifyError(t('errors.PAYLOAD_TOO_LARGE'));
       return;
     }
-    onFile(chosen);
+    onFile(compressed);
     onRemove(false);
   };
 

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { mdiCamera } from '@mdi/js';
 import { PHOTO_MIME_TYPES } from '@eventra/shared';
+import { compressImage } from '@/lib/image';
 import { notifyError } from '@/lib/notifications';
 import { Button } from './Button';
 
@@ -24,12 +25,13 @@ export function PhotoSlot({
 }) {
   const input = useRef<HTMLInputElement>(null);
 
-  const pick = (picked: File | undefined) => {
-    if (!picked) return;
-    if (!(PHOTO_MIME_TYPES as readonly string[]).includes(picked.type)) {
+  const pick = async (original: File | undefined) => {
+    if (!original) return;
+    if (!(PHOTO_MIME_TYPES as readonly string[]).includes(original.type)) {
       notifyError('Foto harus berformat JPEG atau PNG.');
       return;
     }
+    const picked = await compressImage(original, MAX_PHOTO_BYTES);
     if (picked.size > MAX_PHOTO_BYTES) {
       notifyError('Foto terlalu besar (maksimal 3 MB). Coba ambil ulang.');
       return;

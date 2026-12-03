@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next';
 import { MAX_ASSET_PHOTOS, MAX_PHOTO_BYTES, PHOTO_MIME_TYPES } from '@eventra/shared';
 import { Button } from '@/components/ui/Button';
 import { Modal } from '@/components/ui/Modal';
+import { compressImage } from '@/lib/image';
 import { notifyError } from '@/lib/notifications';
 
 interface PhotoStripProps {
@@ -71,12 +72,13 @@ export function PhotoStrip({ photoIds, load, onAdd, title, hint }: PhotoStripPro
       notifyError(t('errors.INVALID_IMAGE'));
       return;
     }
-    if (chosen.size > MAX_PHOTO_BYTES) {
+    const compressed = await compressImage(chosen, MAX_PHOTO_BYTES);
+    if (compressed.size > MAX_PHOTO_BYTES) {
       notifyError(t('errors.PAYLOAD_TOO_LARGE'));
       return;
     }
     try {
-      await onAdd(chosen);
+      await onAdd(compressed);
     } catch {
       /* error sudah tampil sebagai notifikasi */
     }

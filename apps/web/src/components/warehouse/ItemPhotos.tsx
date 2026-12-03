@@ -2,9 +2,10 @@ import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { mdiCamera } from '@mdi/js';
 import { useTranslation } from 'react-i18next';
 import { getReturnPhoto, uploadReturnPhoto } from '@eventra/api-client';
-import { MAX_RETURN_PHOTOS, PHOTO_MIME_TYPES, type PickItemDto } from '@eventra/shared';
+import { MAX_PHOTO_BYTES, MAX_RETURN_PHOTOS, PHOTO_MIME_TYPES, type PickItemDto } from '@eventra/shared';
 import { api } from '@/api';
 import { Button } from '@/components/ui/Button';
+import { compressImage } from '@/lib/image';
 import { notify, notifyError } from '@/lib/notifications';
 
 function PhotoThumb({ pickListId, itemId, photoId }: Record<string, string>) {
@@ -59,7 +60,7 @@ export function ItemPhotos({ pickListId, item, canUpload, onChanged }: ItemPhoto
     }
     setBusy(true);
     try {
-      await uploadReturnPhoto(api, pickListId, item.id, file);
+      await uploadReturnPhoto(api, pickListId, item.id, await compressImage(file, MAX_PHOTO_BYTES));
       notify('success', t('warehouse.detail.photoAdded'));
       onChanged();
     } catch {
