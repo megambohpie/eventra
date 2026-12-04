@@ -30,6 +30,7 @@ export const PICK_ITEM_STATUSES = [
   'RETURNED',
   'MISSING',
   'REMOVED',
+  'TRANSFERRED',
 ] as const;
 export type PickItemStatus = (typeof PICK_ITEM_STATUSES)[number];
 
@@ -48,6 +49,8 @@ export const SCAN_ACTIONS = [
   'REPLACEMENT_RECEIVE',
   'COUNT_OUT',
   'COUNT_RETURN',
+  'TRANSFER_OUT',
+  'TRANSFER_IN',
 ] as const;
 export type ScanAction = (typeof SCAN_ACTIONS)[number];
 export type ScanResult = 'OK' | 'REJECTED';
@@ -101,6 +104,7 @@ export const PICK_ITEM_STATUS_BADGE: Record<PickItemStatus, BadgeVariant> = {
   RETURNED: 'success',
   MISSING: 'error',
   REMOVED: 'neutral',
+  TRANSFERRED: 'info',
 };
 
 // ---------- Skema request ----------
@@ -341,6 +345,8 @@ export interface HandoverItemSnapshot {
   note: string | null;
   /** Aksesori tambahan (include) di luar kebutuhan pesanan. Tidak ada pada dokumen lama. */
   extra?: boolean;
+  /** Barang berpindah langsung antar-event: OUT = diserahkan ke event lain, IN = diterima dari event lain. */
+  transfer?: { number: string; direction: 'OUT' | 'IN'; orderNumber: string };
 }
 
 /** Snapshot isi dokumen; dibekukan saat dokumen dibuat dan tidak pernah diubah. */
@@ -372,9 +378,12 @@ export interface HandoverPayload {
     packed: number;
     returned: number | null;
     lost: number | null;
+    /** Jumlah yang diserahkan ke / diterima dari event lain (transfer); tidak dihitung hilang. */
+    transferredOut?: number;
+    transferredIn?: number;
   }[];
   items: HandoverItemSnapshot[];
-  summary: { expected: number; returned: number; missing: number };
+  summary: { expected: number; returned: number; missing: number; transferred?: number };
   note: string | null;
 }
 

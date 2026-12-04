@@ -15,6 +15,8 @@ import {
   mdiQrcodeScan,
   mdiReceiptText,
   mdiSwapHorizontal,
+  mdiTruckFast,
+  mdiAlertDecagram,
   mdiWrench,
   mdiWarehouse,
   mdiMenu,
@@ -89,6 +91,18 @@ const NAV_ITEMS: {
     labelKey: 'nav.replacements',
     icon: mdiSwapHorizontal,
     capability: 'warehouse.read',
+  },
+  {
+    to: '/transfers',
+    labelKey: 'nav.transfers',
+    icon: mdiTruckFast,
+    capability: 'transfer.read',
+  },
+  {
+    to: '/damage-findings',
+    labelKey: 'nav.damage',
+    icon: mdiAlertDecagram,
+    capability: 'damage.read',
   },
   {
     to: '/service-tickets',

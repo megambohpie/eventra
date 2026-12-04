@@ -11,6 +11,7 @@ import type {
   PickListStatus,
   ReplacementStatus,
   ServiceTicketStatus,
+  TransferStatus,
 } from '@eventra/shared';
 
 /** Label bahasa Indonesia untuk enum status (satu tempat; aplikasi lapangan belum memakai i18n). */
@@ -30,6 +31,7 @@ export const PICK_ITEM_STATUS_LABEL: Record<PickItemStatus, string> = {
   RETURNED: 'Kembali',
   MISSING: 'Hilang/selisih',
   REMOVED: 'Dilepas',
+  TRANSFERRED: 'Dialihkan ke event lain',
 };
 
 export const CONDITION_LABEL: Record<AssetCondition, string> = {
@@ -137,4 +139,11 @@ export const PAYMENT_METHOD_LABEL: Record<string, string> = {
 export const PAYMENT_STATUS_LABEL: Record<string, string> = {
   SUCCEEDED: 'Diterima',
   PENDING: 'Menunggu konfirmasi',
+};
+
+export const TRANSFER_STATUS_LABEL: Record<TransferStatus, string> = {
+  PLANNED: 'Direncanakan',
+  IN_TRANSIT: 'Dalam perjalanan',
+  RECEIVED: 'Diterima',
+  CANCELLED: 'Dibatalkan',
 };

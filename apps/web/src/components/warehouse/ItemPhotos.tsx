@@ -2,7 +2,12 @@ import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import { mdiCamera } from '@mdi/js';
 import { useTranslation } from 'react-i18next';
 import { getReturnPhoto, uploadReturnPhoto } from '@eventra/api-client';
-import { MAX_PHOTO_BYTES, MAX_RETURN_PHOTOS, PHOTO_MIME_TYPES, type PickItemDto } from '@eventra/shared';
+import {
+  MAX_PHOTO_BYTES,
+  MAX_RETURN_PHOTOS,
+  PHOTO_MIME_TYPES,
+  type PickItemDto,
+} from '@eventra/shared';
 import { api } from '@/api';
 import { Button } from '@/components/ui/Button';
 import { compressImage } from '@/lib/image';

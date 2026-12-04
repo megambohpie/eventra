@@ -193,6 +193,29 @@ Untuk setiap tahap serah-terima sistem membuat nomor dokumen unik dan versi yang
 5. Jika penggantian disetujui, sistem membuat tugas penggantian serta *pick list* aset pengganti. Staf gudang memilih dan memindai QR aset pengganti; sistem memastikan aset tersedia dan tidak sama dengan aset rusak.
 6. Sebelum pengiriman, scan verifikasi ulang dilakukan. PIC lapangan memindai saat menerima aset pengganti. Sistem menautkan aset lama dan aset pengganti pada satu tiket insiden serta memperbarui daftar aset aktif pada pesanan.
 
+### Transfer antar-event (serah langsung tanpa gudang)
+
+Karena jadwal padat, barang dari satu event dapat langsung dipindah ke event berikutnya tanpa mampir ke gudang. Contoh: event A memakai 20 meter dan event B membutuhkan 40 meter, maka 20 meter dikirim langsung dari lokasi A dan 20 meter sisanya dari gudang. Sebaliknya, event A memakai 30 meter dan event B hanya butuh 15 meter: 15 meter ke lokasi B dahulu, 15 meter sisanya dibawa pulang ke gudang.
+
+Aturan:
+
+1. **Admin/gudang yang memutuskan** transfer, dan merencanakannya sebelum event A selesai: pesanan asal, pesanan tujuan, serta produk dan jumlah yang dipindah. Rencana hanya dapat diubah atau dibatalkan selama cek di lokasi A belum dimulai.
+2. **Jadwal tidak tumpang tindih.** Barang baru dipindah setelah masa sewa A berakhir (mis. A tgl 1–6, B mulai tgl 7, persiapan di lokasi B tgl 6). Karena itu tidak ada pembatalan atau perubahan di tengah jalan setelah barang berpindah.
+3. **Semua jenis barang** ikut: aset berQR (per unit) dan barang tanpa QR/stok tidak terbatas (per jumlah hitung).
+4. **Cek dua sisi.** (a) Di lokasi A, PIC lapangan mengecek tiap barang sebelum A melanjutkan atau mengembalikannya: scan/hitung, kondisi, foto. Hasil cek ini mengunci jumlah dan kondisi yang diserahkan ke B. (b) Di lokasi B, PIC lapangan mengecek dan menerima barang yang sama sebelum B memakainya. Pelanggan A dan pelanggan B masing-masing menandatangani dokumen serah terimanya lewat portal (login dengan nomor HP dan nomor pesanan/invoice).
+5. **Jumlah harus cocok.** Kekurangan yang ditemukan pada cek di A menjadi tanggung jawab A (alur selisih retur yang sudah ada: `MISSING`, pesanan A `ISSUE`). B hanya menerima apa yang telah dikunci pada cek di A; kekurangan untuk B dipenuhi dari gudang.
+6. **Barang rusak tetap ikut.** Barang yang rusak saat dicek di A tetap dikirim ke B dalam kondisi rusak (ditandai "rusak dari A") dan B disusuli barang pengganti dari gudang. Retur B kelak tidak menimbulkan temuan atau tagihan kerusakan untuk B.
+7. **Status barang selama perpindahan:** `Dalam perjalanan` dari selesainya cek di A hingga diterima di B; stok gudang tidak berubah untuk bagian yang dipindah langsung.
+
+Status transfer: `Direncanakan → Dalam perjalanan → Diterima`, atau `Dibatalkan` (hanya sebelum cek di A).
+
+### Temuan kerusakan dan tagihan kerusakan
+
+1. Saat retur (termasuk cek di A pada transfer), barang rusak atau hilang menghasilkan **temuan kerusakan** pada pesanan terkait: aset, kondisi, catatan, dan foto. PIC lapangan hanya mencatat fakta; tidak ada tagihan otomatis.
+2. **Admin memutuskan** per temuan, sesuai kesepakatan/negosiasi dengan penyewa: *buat tagihan* (dengan nominal kesepakatan) atau *tidak ditagihkan* (dengan alasan). Keputusan tercatat di audit dan dapat diubah selama tagihan belum terbit.
+3. Tagihan kerusakan terbit sebagai **invoice terpisah** (jenis `DAMAGE`) ke pelanggan pesanan asal temuan, tanpa mengubah invoice awal.
+4. Berlaku untuk retur apa pun, bukan hanya transfer.
+
 ### PIC dan tanggung jawab operasional
 
 Setiap pesanan menyimpan PIC berikut. Satu orang dapat memegang lebih dari satu peran bila diberi kewenangan.
@@ -234,6 +257,10 @@ Jika PIC lapangan bukan pengguna internal, admin wajib memasukkan nama, nomor te
 | FR-22 | Sistem membuat PDF dokumen barang keluar dan barang masuk/pengembalian setelah verifikasi scan, untuk dicetak dan ditandatangani PIC terkait. | Must |
 | FR-23 | Sistem menyimpan nama/role PIC penandatangan serta berkas atau bukti tanda tangan pada dokumen serah-terima. | Must |
 | FR-24 | Owner/admin dapat mencatat penerimaan stok dari berbagai sumber dan sistem memperbarui stok/aset beserta riwayat asalnya. | Must |
+| FR-25 | Admin/gudang dapat merencanakan transfer barang langsung dari pesanan asal ke pesanan tujuan (produk dan jumlah) sebelum pesanan asal selesai, dengan sisa kebutuhan tujuan dipenuhi dari gudang. | Must |
+| FR-26 | Transfer wajib dicek di lokasi asal (PIC lapangan; scan/hitung, kondisi, foto; tanda tangan pelanggan asal) lalu diterima dan dicek di lokasi tujuan (tanda tangan pelanggan tujuan); jumlah yang diterima harus sama dengan yang dikunci di lokasi asal. | Must |
+| FR-27 | Kekurangan pada cek di lokasi asal menjadi tanggung jawab pesanan asal; barang rusak tetap dikirim ke tujuan, ditandai asalnya, dan tujuan disusuli pengganti dari gudang tanpa tanggungan kerusakan. | Must |
+| FR-28 | Sistem mencatat temuan kerusakan/kehilangan saat retur; admin memutuskan menagih (nominal kesepakatan, invoice `DAMAGE` terpisah) atau tidak menagih (alasan wajib), tercatat di audit. | Must |
 
 ## 9. Data Inti
 
@@ -250,6 +277,8 @@ Jika PIC lapangan bukan pengguna internal, admin wajib memasukkan nama, nomor te
 - **Dokumen serah-terima:** nomor dokumen, jenis (keluar/masuk), pesanan, daftar aset dan kondisi, hasil scan/selisih, lokasi/waktu, PIC penandatangan, PDF, status tanda tangan, versi, dan berita acara koreksi bila ada.
 - **Tiket servis:** aset, keluhan, kondisi sebelum/sesudah, teknisi/vendor, biaya, tanggal, tindakan perbaikan, status, dan dokumentasi.
 - **Tiket insiden lapangan:** aset rusak, pesanan/tugas, pelapor, lokasi, waktu, jenis/urgensi, deskripsi, 1–5 foto, status review, keputusan admin, aset pengganti, dan jejak serah-terima pengganti.
+- **Transfer antar-event:** nomor, pesanan asal, pesanan tujuan, status, rencana (produk, jumlah), barang yang diserahkan (aset/jumlah, kondisi saat cek di asal dan di tujuan, penanda rusak dari asal), waktu dan pelaksana cek asal/terima tujuan, serta dokumen serah terima kedua pesanan.
+- **Temuan kerusakan:** pesanan, aset/produk, jenis (rusak/hilang), kondisi, catatan, foto, status keputusan (`Menunggu`, `Ditagih`, `Tidak ditagih`), nominal, alasan, pengambil keputusan, waktu, dan invoice `DAMAGE` terkait.
 - **Pesanan:** pelanggan, periode, lokasi, item, biaya, status, catatan, dan dokumen.
 - **Alokasi stok:** pesanan, produk/aset, tanggal pemakaian, kuantitas dialokasikan, status alokasi, waktu hold/konfirmasi/kadaluarsa.
 - **Penawaran/Invoice:** nomor dokumen, versi, detail biaya, pajak/diskon, jatuh tempo, serta status persetujuan/pembayaran.

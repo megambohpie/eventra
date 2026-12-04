@@ -9,6 +9,7 @@ import {
   EXTENDABLE_ORDER_STATUSES,
   PIC_ROLES,
   SINGLE_PIC_ROLES,
+  TRANSFER_ORDER_STATUSES,
   type OrderDto,
   type OrderPicDto,
 } from '@eventra/shared';
@@ -20,6 +21,7 @@ import { ApproveOrderModal } from '@/components/orders/ApproveOrderModal';
 import { CancelOrderModal } from '@/components/orders/CancelOrderModals';
 import { ExtendOrderModal } from '@/components/orders/ExtendOrderModal';
 import { ExtensionHistory } from '@/components/orders/ExtensionHistory';
+import { OrderTransfersPanel } from '@/components/transfers/OrderTransfersPanel';
 import { OrderStatusBadge } from '@/components/orders/OrderStatusBadge';
 import { PicModal } from '@/components/orders/PicModal';
 import { Badge } from '@/components/ui/Badge';
@@ -431,6 +433,11 @@ export function OrderDetailPage() {
           </>
         )}
       </PageCard>
+
+      <OrderTransfersPanel
+        orderId={order.id}
+        canPlan={can('transfer.write') && TRANSFER_ORDER_STATUSES.some((x) => x === order.status)}
+      />
 
       {dialog === 'approve' && (
         <ApproveOrderModal order={order} onClose={closeDialog} onDone={reload} />

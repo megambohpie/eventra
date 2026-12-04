@@ -30,8 +30,8 @@ export const DEPOSIT_ENABLED = false;
 export const INVOICE_STATUSES = ['ISSUED', 'VOID'] as const;
 export type InvoiceStatus = (typeof INVOICE_STATUSES)[number];
 
-/** BASE = invoice utama; EXTENSION = tagihan perpanjangan sewa. */
-export const INVOICE_KINDS = ['BASE', 'EXTENSION', 'LATE_FEE'] as const;
+/** BASE = invoice utama; EXTENSION = tagihan perpanjangan sewa; LATE_FEE = denda; DAMAGE = tagihan kerusakan (keputusan admin). */
+export const INVOICE_KINDS = ['BASE', 'EXTENSION', 'LATE_FEE', 'DAMAGE'] as const;
 export type InvoiceKind = (typeof INVOICE_KINDS)[number];
 
 /** Status pembayaran turunan (PRD: Belum dibayar, Sebagian, Lunas, Terlambat). */

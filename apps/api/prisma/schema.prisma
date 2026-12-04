@@ -202,40 +202,43 @@ enum StockMode {
 
 // Nominal rupiah disimpan sebagai integer.
 model Product {
-  id                  String             @id @default(uuid()) @db.Uuid
+  id                  String              @id @default(uuid()) @db.Uuid
   name                String
-  sku                 String?            @unique
-  categoryId          String?            @map("category_id") @db.Uuid
-  pricingUnit         PricingUnit        @map("pricing_unit")
-  unitLabel           String             @map("unit_label")
+  sku                 String?             @unique
+  categoryId          String?             @map("category_id") @db.Uuid
+  pricingUnit         PricingUnit         @map("pricing_unit")
+  unitLabel           String              @map("unit_label")
   price               BigInt
-  deposit             BigInt             @default(0)
-  active              Boolean            @default(true)
-  hasPhoto            Boolean            @default(false) @map("has_photo")
-  stockMode           StockMode          @default(TRACKED) @map("stock_mode")
+  deposit             BigInt              @default(0)
+  active              Boolean             @default(true)
+  hasPhoto            Boolean             @default(false) @map("has_photo")
+  stockMode           StockMode           @default(TRACKED) @map("stock_mode")
   // Kabinet anggota kelompok "per meter": dipesan hanya lewat produk AREA_POOL, bukan langsung.
-  areaPoolId          String?            @map("area_pool_id") @db.Uuid
-  areaPool            Product?           @relation("AreaPool", fields: [areaPoolId], references: [id])
-  poolMembers         Product[]          @relation("AreaPool")
+  areaPoolId          String?             @map("area_pool_id") @db.Uuid
+  areaPool            Product?            @relation("AreaPool", fields: [areaPoolId], references: [id])
+  poolMembers         Product[]           @relation("AreaPool")
   // Ukuran kabinet/panel (cm); keduanya terisi atau keduanya kosong. Dipakai menghitung luas (m²).
-  widthCm             Int?               @map("width_cm")
-  heightCm            Int?               @map("height_cm")
-  createdBy           String?            @map("created_by") @db.Uuid
-  createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt           DateTime           @updatedAt @map("updated_at") @db.Timestamptz(3)
-  category            Category?          @relation(fields: [categoryId], references: [id])
+  widthCm             Int?                @map("width_cm")
+  heightCm            Int?                @map("height_cm")
+  createdBy           String?             @map("created_by") @db.Uuid
+  createdAt           DateTime            @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime            @updatedAt @map("updated_at") @db.Timestamptz(3)
+  category            Category?           @relation(fields: [categoryId], references: [id])
   photo               ProductPhoto?
   batchPhotos         AssetBatchPhoto[]
   assets              Asset[]
   receiptItems        StockReceiptItem[]
-  bundleOf            ProductBundle[]    @relation("BundleProduct")
-  usedIn              ProductBundle[]    @relation("BundleComponent")
+  bundleOf            ProductBundle[]     @relation("BundleProduct")
+  usedIn              ProductBundle[]     @relation("BundleComponent")
   orderItems          OrderItem[]
-  expectedInIncidents Incident[]         @relation("IncidentExpectedProduct")
+  expectedInIncidents Incident[]          @relation("IncidentExpectedProduct")
   allocations         StockAllocation[]
   pickListLines       PickListLine[]
   pickListItems       PickListItem[]
   scanEvents          ScanEvent[]
+  transferLines       EventTransferLine[]
+  transferItems       EventTransferItem[]
+  damageFindings      DamageFinding[]
 
   @@index([categoryId])
   @@map("products")
@@ -311,17 +314,19 @@ model Asset {
   createdAt     DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  product        Product            @relation(fields: [productId], references: [id])
-  location       Location?          @relation(fields: [locationId], references: [id])
-  receipt        StockReceipt?      @relation(fields: [receiptId], references: [id])
+  product        Product             @relation(fields: [productId], references: [id])
+  location       Location?           @relation(fields: [locationId], references: [id])
+  receipt        StockReceipt?       @relation(fields: [receiptId], references: [id])
   events         AssetStatusEvent[]
   photos         AssetPhoto[]
   pickListItems  PickListItem[]
   scanEvents     ScanEvent[]
+  transferItems  EventTransferItem[]
+  damageFindings DamageFinding[]
   incidents      Incident[]
   serviceTickets ServiceTicket[]
-  replacedBy     ReplacementTask[]  @relation("ReplacementOldAsset")
-  replacementFor ReplacementTask[]  @relation("ReplacementNewAsset")
+  replacedBy     ReplacementTask[]   @relation("ReplacementOldAsset")
+  replacementFor ReplacementTask[]   @relation("ReplacementNewAsset")
 
   @@unique([productId, serial])
   @@index([productId])
@@ -516,6 +521,9 @@ model Order {
   invoices          Invoice[]
   lateFees          LateFee[]
   extensions        OrderExtension[]
+  transfersOut      EventTransfer[]    @relation("TransferFromOrder")
+  transfersIn       EventTransfer[]    @relation("TransferToOrder")
+  damageFindings    DamageFinding[]
 
   @@index([customerId])
   @@index([status])
@@ -638,6 +646,8 @@ enum PickItemStatus {
   RETURNED
   MISSING
   REMOVED
+  // Diserahkan ke event lain lewat transfer antar-event (tidak kembali ke gudang).
+  TRANSFERRED
 }
 
 enum ScanAction {
@@ -655,6 +665,8 @@ enum ScanAction {
   REPLACEMENT_RECEIVE
   COUNT_OUT
   COUNT_RETURN
+  TRANSFER_OUT
+  TRANSFER_IN
 }
 
 enum ScanResult {
@@ -739,11 +751,17 @@ model PickListItem {
   returnedAt        DateTime?       @map("returned_at") @db.Timestamptz(3)
   returnCondition   AssetCondition? @map("return_condition")
   returnNote        String?         @map("return_note")
+  // Terisi bila aset ini diterima dari event lain (transfer antar-event); item ini milik pesanan tujuan.
+  transferItemId    String?         @unique @map("transfer_item_id") @db.Uuid
+  // Aset sudah rusak saat diterima dari event asal: tidak menimbulkan temuan kerusakan bagi pesanan ini.
+  damagedFromOrigin Boolean         @default(false) @map("damaged_from_origin")
 
-  pickList PickList    @relation(fields: [pickListId], references: [id], onDelete: Cascade)
-  asset    Asset       @relation(fields: [assetId], references: [id])
-  product  Product     @relation(fields: [productId], references: [id])
-  photos   ScanPhoto[]
+  pickList       PickList           @relation(fields: [pickListId], references: [id], onDelete: Cascade)
+  transferItem   EventTransferItem? @relation("TransferTargetItem", fields: [transferItemId], references: [id])
+  transferSource EventTransferItem? @relation("TransferSourceItem")
+  asset          Asset              @relation(fields: [assetId], references: [id])
+  product        Product            @relation(fields: [productId], references: [id])
+  photos         ScanPhoto[]
 
   @@index([pickListId])
   @@index([assetId])
@@ -1122,11 +1140,12 @@ model Invoice {
   createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(3)
   updatedAt     DateTime      @updatedAt @map("updated_at") @db.Timestamptz(3)
 
-  order     Order             @relation(fields: [orderId], references: [id])
-  lateFee   LateFee?
-  payments  Payment[]
-  reminders InvoiceReminder[]
-  refunds   Refund[]
+  order         Order             @relation(fields: [orderId], references: [id])
+  lateFee       LateFee?
+  damageFinding DamageFinding?
+  payments      Payment[]
+  reminders     InvoiceReminder[]
+  refunds       Refund[]
 
   @@index([orderId])
   @@index([status, dueDate])
@@ -1194,6 +1213,7 @@ enum InvoiceKind {
   BASE
   EXTENSION
   LATE_FEE
+  DAMAGE
 }
 
 enum LateFeeStatus {
@@ -1265,4 +1285,129 @@ model Passkey {
 
   @@index([userId])
   @@map("passkeys")
+}
+
+// ---------- Fase 10: transfer antar-event dan temuan kerusakan ----------
+
+enum TransferStatus {
+  PLANNED
+  IN_TRANSIT
+  RECEIVED
+  CANCELLED
+}
+
+// Barang dipindah langsung dari pesanan asal ke pesanan tujuan tanpa lewat gudang. Direncanakan admin/gudang
+// (lines); barang yang benar-benar diserahkan dikunci saat cek di lokasi asal (items), lalu diterima di tujuan.
+model EventTransfer {
+  id           String         @id @default(uuid()) @db.Uuid
+  number       String         @unique
+  fromOrderId  String         @map("from_order_id") @db.Uuid
+  toOrderId    String         @map("to_order_id") @db.Uuid
+  status       TransferStatus @default(PLANNED)
+  note         String?
+  checkedAt    DateTime?      @map("checked_at") @db.Timestamptz(3)
+  checkedBy    String?        @map("checked_by") @db.Uuid
+  receivedAt   DateTime?      @map("received_at") @db.Timestamptz(3)
+  receivedBy   String?        @map("received_by") @db.Uuid
+  cancelledAt  DateTime?      @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason String?        @map("cancel_reason")
+  createdBy    String?        @map("created_by") @db.Uuid
+  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt    DateTime       @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  fromOrder Order               @relation("TransferFromOrder", fields: [fromOrderId], references: [id])
+  toOrder   Order               @relation("TransferToOrder", fields: [toOrderId], references: [id])
+  lines     EventTransferLine[]
+  items     EventTransferItem[]
+
+  @@index([fromOrderId])
+  @@index([toOrderId])
+  @@index([status])
+  @@map("event_transfers")
+}
+
+// Rencana: produk dan jumlah yang dipindah (per aset QR atau hitungan).
+model EventTransferLine {
+  id         String @id @default(uuid()) @db.Uuid
+  transferId String @map("transfer_id") @db.Uuid
+  productId  String @map("product_id") @db.Uuid
+  quantity   Int
+
+  transfer EventTransfer @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  product  Product       @relation(fields: [productId], references: [id])
+
+  @@unique([transferId, productId])
+  @@map("event_transfer_lines")
+}
+
+// Barang yang diserahkan, dikunci saat cek di asal. Aset QR = satu baris per aset (quantity 1);
+// barang hitungan (tanpa QR) = satu baris per produk dengan quantity hasil hitung.
+model EventTransferItem {
+  id                String          @id @default(uuid()) @db.Uuid
+  transferId        String          @map("transfer_id") @db.Uuid
+  productId         String          @map("product_id") @db.Uuid
+  assetId           String?         @map("asset_id") @db.Uuid
+  quantity          Int             @default(1)
+  conditionOut      AssetCondition? @map("condition_out")
+  conditionIn       AssetCondition? @map("condition_in")
+  // Rusak saat cek di asal: tetap dikirim, ditandai, dan tujuan disusuli pengganti dari gudang.
+  damagedFromOrigin Boolean         @default(false) @map("damaged_from_origin")
+  // Item pick list pesanan asal (aset QR); foto bukti kondisi cek di asal disimpan di item itu.
+  sourcePickItemId  String?         @unique @map("source_pick_item_id") @db.Uuid
+  receivedAt        DateTime?       @map("received_at") @db.Timestamptz(3)
+  createdAt         DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  transfer EventTransfer   @relation(fields: [transferId], references: [id], onDelete: Cascade)
+  product  Product         @relation(fields: [productId], references: [id])
+  asset    Asset?          @relation(fields: [assetId], references: [id])
+  source   PickListItem?   @relation("TransferSourceItem", fields: [sourcePickItemId], references: [id])
+  target   PickListItem?   @relation("TransferTargetItem")
+  findings DamageFinding[]
+
+  @@unique([transferId, assetId])
+  @@index([transferId])
+  @@map("event_transfer_items")
+}
+
+enum DamageKind {
+  DAMAGED
+  MISSING
+}
+
+enum DamageDecision {
+  PENDING
+  BILLED
+  WAIVED
+}
+
+// Temuan kerusakan/kehilangan saat retur. PIC hanya mencatat fakta; admin memutuskan menagih (nominal hasil
+// negosiasi, invoice DAMAGE terpisah) atau tidak menagih (alasan wajib). Berubah hanya selama belum BILLED.
+model DamageFinding {
+  id             String          @id @default(uuid()) @db.Uuid
+  orderId        String          @map("order_id") @db.Uuid
+  pickListId     String?         @map("pick_list_id") @db.Uuid
+  assetId        String?         @map("asset_id") @db.Uuid
+  productId      String          @map("product_id") @db.Uuid
+  transferItemId String?         @map("transfer_item_id") @db.Uuid
+  kind           DamageKind
+  condition      AssetCondition?
+  note           String?
+  status         DamageDecision  @default(PENDING)
+  amount         BigInt?
+  decisionReason String?         @map("decision_reason")
+  decidedBy      String?         @map("decided_by") @db.Uuid
+  decidedAt      DateTime?       @map("decided_at") @db.Timestamptz(3)
+  invoiceId      String?         @unique @map("invoice_id") @db.Uuid
+  createdBy      String?         @map("created_by") @db.Uuid
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  order        Order              @relation(fields: [orderId], references: [id])
+  product      Product            @relation(fields: [productId], references: [id])
+  asset        Asset?             @relation(fields: [assetId], references: [id])
+  transferItem EventTransferItem? @relation(fields: [transferItemId], references: [id])
+  invoice      Invoice?           @relation(fields: [invoiceId], references: [id])
+
+  @@index([orderId, status])
+  @@index([assetId])
+  @@map("damage_findings")
 }

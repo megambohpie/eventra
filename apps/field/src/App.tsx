@@ -17,6 +17,7 @@ import { PortalHomePage } from './pages/PortalHomePage';
 import { PortalReportPage } from './pages/PortalReportPage';
 import { PickListPage } from './pages/PickListPage';
 import { ReplacementPage } from './pages/ReplacementPage';
+import { TransferPage } from './pages/TransferPage';
 import { TasksPage } from './pages/TasksPage';
 import type { Capability } from '@eventra/shared';
 
@@ -70,6 +71,9 @@ export function App() {
             <Route path="pick-lists/:id" element={<PickListPage />} />
             <Route path="replacements/:id" element={<ReplacementPage />} />
             <Route path="documents/:id" element={<DocumentPage />} />
+          </Route>
+          <Route element={<RequireCapability capability="transfer.handover" />}>
+            <Route path="transfers/:id" element={<TransferPage />} />
           </Route>
           <Route element={<RequireCapability capability="incident.read" />}>
             <Route path="incidents" element={<IncidentsPage />} />

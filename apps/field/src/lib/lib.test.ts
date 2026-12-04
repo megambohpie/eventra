@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { IncidentSummaryDto, PickListSummaryDto, ReplacementTaskDto } from '@eventra/shared';
+import type {
+  IncidentSummaryDto,
+  PickListSummaryDto,
+  ReplacementTaskDto,
+  TransferDto,
+} from '@eventra/shared';
 import { createScanGate, parseAssetCode, parseDeliveryNoteToken, parseQrToken } from './qr';
 import { buildTasks, fieldAccess, taskSourcesFor } from './tasks';
 import { formatDate } from './format';
@@ -140,17 +145,51 @@ describe('tugas saya', () => {
     expect(tasks.find((t) => t.key === 'rp:x')?.kind).toBe('REPLACEMENT_RECEIVE');
   });
 
+  it('transfer: cek di asal saat PLANNED, terima di tujuan saat IN_TRANSIT', () => {
+    const org = (n: string, d: string) => ({
+      id: n,
+      number: n,
+      customerName: 'X',
+      eventLocation: 'Lokasi ' + n,
+      startDate: d,
+      endDate: d,
+    });
+    const tf = (id: string, status: 'PLANNED' | 'IN_TRANSIT' | 'RECEIVED' | 'CANCELLED') =>
+      ({
+        id,
+        number: 'TRF-' + id,
+        status,
+        from: org('A', '2026-12-06'),
+        to: org('B', '2026-12-07'),
+        items: [],
+      }) as unknown as TransferDto;
+    const transfers = [
+      tf('1', 'PLANNED'),
+      tf('2', 'IN_TRANSIT'),
+      tf('3', 'RECEIVED'),
+      tf('4', 'CANCELLED'),
+    ];
+    const tasks = buildTasks('FIELD_PIC', { transfers });
+    expect(tasks.map((t) => [t.key, t.kind])).toEqual([
+      ['tf:2', 'TRANSFER_RECEIVE'],
+      ['tf:1', 'TRANSFER_HANDOVER'],
+    ]);
+    expect(buildTasks('CUSTOMER', { transfers })).toEqual([]);
+  });
+
   it('sumber data dan akses mengikuti capability', () => {
     expect(taskSourcesFor('FIELD_PIC')).toEqual({
       pickLists: false,
       replacements: true,
       incidents: true,
+      transfers: true,
     });
     // Pelanggan (portal) hanya melihat/melapor insiden pesanannya; tidak ada tugas gudang/pengganti.
     expect(taskSourcesFor('CUSTOMER')).toEqual({
       pickLists: false,
       replacements: false,
       incidents: true,
+      transfers: false,
     });
     expect(fieldAccess('WAREHOUSE')).toMatchObject({
       scanWarehouse: true,

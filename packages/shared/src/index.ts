@@ -11,3 +11,5 @@ export * from './incidents';
 export * from './finance';
 export * from './geo';
 export * from './portal';
+export * from './transfers';
+export * from './damage';

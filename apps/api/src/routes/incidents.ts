@@ -13,7 +13,6 @@ import {
   incidentCreateSchema,
   type DeliveryNoteReportDto,
   type ReportableOrderDto,
-  INCIDENT_PHOTO_KINDS,
   incidentListQuerySchema,
   incidentPhotoKindSchema,
   incidentReviewSchema,

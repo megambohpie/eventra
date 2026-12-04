@@ -664,11 +664,11 @@ export async function issueExtensionInvoice(
   return issueAuxInvoice(tx, { ...input, kind: 'EXTENSION' }, actorId);
 }
 
-/** Invoice pendamping (perpanjangan/denda): terpisah dari invoice awal, tanpa deposit. */
+/** Invoice pendamping (perpanjangan/denda/kerusakan): terpisah dari invoice awal, tanpa deposit. */
 async function issueAuxInvoice(
   tx: Tx,
   input: {
-    kind: 'EXTENSION' | 'LATE_FEE';
+    kind: 'EXTENSION' | 'LATE_FEE' | 'DAMAGE';
     orderId: string;
     orderNumber: string;
     amount: bigint;
@@ -701,10 +701,21 @@ async function issueAuxInvoice(
         orderNumber: input.orderNumber,
         rentAmount: num(invoice.rentAmount),
         depositAmount: 0,
-        auto: true,
-        [input.kind === 'LATE_FEE' ? 'lateFee' : 'extension']: true,
+        // Tagihan kerusakan terbit atas keputusan admin (bukan otomatis).
+        auto: input.kind !== 'DAMAGE',
+        [input.kind === 'LATE_FEE' ? 'lateFee' : input.kind === 'DAMAGE' ? 'damage' : 'extension']:
+          true,
       },
     },
   });
   return { id: invoice.id, number: invoice.number };
+}
+
+/** Invoice tagihan kerusakan (keputusan admin, nominal hasil kesepakatan); terpisah dari invoice awal. */
+export async function issueDamageInvoice(
+  tx: Tx,
+  input: { orderId: string; orderNumber: string; amount: bigint; dueDate: Date; note: string },
+  actorId: string | null,
+): Promise<{ id: string; number: string } | null> {
+  return issueAuxInvoice(tx, { ...input, kind: 'DAMAGE' }, actorId);
 }

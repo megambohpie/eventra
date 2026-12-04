@@ -120,16 +120,16 @@ describe('Fase 03 — paket, ketersediaan, pesanan', () => {
       admin,
       customer.id,
       [{ productId: speaker.id, quantity: 20 }],
-      '2026-12-01',
-      '2026-12-02',
+      '2030-12-01',
+      '2030-12-02',
     );
     expect((await confirm(app, admin, a)).status).toBe(200);
     const afterA = await check(
       app,
       admin,
       [{ productId: speaker.id, quantity: 11 }],
-      '2026-12-01',
-      '2026-12-02',
+      '2030-12-01',
+      '2030-12-02',
     );
     expect(afterA.ok).toBe(false);
     expect(afterA.items[0]?.maxQuantity).toBe(10);
@@ -140,8 +140,8 @@ describe('Fase 03 — paket, ketersediaan, pesanan', () => {
       admin,
       customer.id,
       [{ productId: speaker.id, quantity: 15 }],
-      '2026-12-08',
-      '2026-12-09',
+      '2030-12-08',
+      '2030-12-09',
     );
     expect((await confirm(app, admin, b)).status).toBe(200);
 
@@ -150,8 +150,8 @@ describe('Fase 03 — paket, ketersediaan, pesanan', () => {
       app,
       admin,
       [{ productId: speaker.id, quantity: 30 }],
-      '2026-12-07',
-      '2026-12-08',
+      '2030-12-07',
+      '2030-12-08',
     );
     expect(probe.items[0]?.maxQuantity).toBe(15);
     expect(probe.ok).toBe(false);
@@ -161,8 +161,8 @@ describe('Fase 03 — paket, ketersediaan, pesanan', () => {
       admin,
       customer.id,
       [{ productId: speaker.id, quantity: 15 }],
-      '2026-12-07',
-      '2026-12-08',
+      '2030-12-07',
+      '2030-12-08',
     );
     // C meminta 15 saat masih tersedia penuh; sekarang pesanan D 16 harus ditolak.
     const d = await request(app)
@@ -172,8 +172,8 @@ describe('Fase 03 — paket, ketersediaan, pesanan', () => {
         orderBody(
           customer.id,
           [{ productId: speaker.id, quantity: 16 }],
-          '2026-12-07',
-          '2026-12-08',
+          '2030-12-07',
+          '2030-12-08',
         ),
       );
     const dId = (d.body as { data: OrderDto }).data.id;
@@ -201,8 +201,8 @@ describe('Fase 03 — paket, ketersediaan, pesanan', () => {
       app,
       admin,
       [{ productId: meter.id, quantity: 5 }],
-      '2026-12-01',
-      '2026-12-01',
+      '2030-12-01',
+      '2030-12-01',
     );
     expect(probe.items[0]?.maxQuantity).toBe(4);
     expect(probe.items[0]?.components[0]?.required).toBe(20);
@@ -212,8 +212,8 @@ describe('Fase 03 — paket, ketersediaan, pesanan', () => {
       admin,
       customer.id,
       [{ productId: meter.id, quantity: 4 }],
-      '2026-12-01',
-      '2026-12-01',
+      '2030-12-01',
+      '2030-12-01',
     );
     expect((await confirm(app, admin, id)).status).toBe(200);
     const rows = await db.stockAllocation.findMany({ where: { orderId: id } });
@@ -222,11 +222,11 @@ describe('Fase 03 — paket, ketersediaan, pesanan', () => {
 
     // Panel habis: 1 meter lagi pada tanggal yang sama ditolak, juga 1 panel langsung.
     expect(
-      (await check(app, admin, [{ productId: meter.id, quantity: 1 }], '2026-12-01', '2026-12-01'))
+      (await check(app, admin, [{ productId: meter.id, quantity: 1 }], '2030-12-01', '2030-12-01'))
         .ok,
     ).toBe(false);
     expect(
-      (await check(app, admin, [{ productId: panel.id, quantity: 1 }], '2026-12-01', '2026-12-01'))
+      (await check(app, admin, [{ productId: panel.id, quantity: 1 }], '2030-12-01', '2030-12-01'))
         .ok,
     ).toBe(false);
   });
@@ -252,7 +252,7 @@ describe('Fase 03 — paket, ketersediaan, pesanan', () => {
       request(app)
         .post(`${V1}/availability/check`)
         .set(auth(admin))
-        .send({ startDate: '2026-12-01', endDate: '2026-12-01', items, independent });
+        .send({ startDate: '2030-12-01', endDate: '2030-12-01', items, independent });
     const max = (res: request.Response, id: string) =>
       (
         res.body as { data: { items: { productId: string; maxQuantity: number }[] } }
@@ -292,8 +292,8 @@ describe('Fase 03 — paket, ketersediaan, pesanan', () => {
       admin,
       customer.id,
       [{ productId: tent.id, quantity: 10 }],
-      '2026-12-05',
-      '2026-12-06',
+      '2030-12-05',
+      '2030-12-06',
     );
 
     const hold = await request(app)
@@ -303,7 +303,7 @@ describe('Fase 03 — paket, ketersediaan, pesanan', () => {
     expect(hold.status).toBe(200);
     expect((hold.body as { data: OrderDto }).data.status).toBe('AWAITING_PAYMENT');
     expect(
-      (await check(app, admin, [{ productId: tent.id, quantity: 1 }], '2026-12-05', '2026-12-05'))
+      (await check(app, admin, [{ productId: tent.id, quantity: 1 }], '2030-12-05', '2030-12-05'))
         .items[0]?.maxQuantity,
     ).toBe(0);
 
@@ -312,7 +312,7 @@ describe('Fase 03 — paket, ketersediaan, pesanan', () => {
     await db.stockAllocation.updateMany({ where: { orderId: a }, data: { expiresAt: past } });
     await db.order.update({ where: { id: a }, data: { holdExpiresAt: past } });
     expect(
-      (await check(app, admin, [{ productId: tent.id, quantity: 10 }], '2026-12-05', '2026-12-06'))
+      (await check(app, admin, [{ productId: tent.id, quantity: 10 }], '2030-12-05', '2030-12-06'))
         .ok,
     ).toBe(true);
 
@@ -331,8 +331,8 @@ describe('Fase 03 — paket, ketersediaan, pesanan', () => {
       admin,
       customer.id,
       [{ productId: tent.id, quantity: 5 }],
-      '2026-12-05',
-      '2026-12-05',
+      '2030-12-05',
+      '2030-12-05',
     );
     await request(app).post(`${V1}/orders/${b}/hold`).set(auth(admin)).send({});
     const when = new Date(Date.now() + 2 * 3_600_000);
@@ -356,8 +356,8 @@ describe('Fase 03 — paket, ketersediaan, pesanan', () => {
       admin,
       customer.id,
       [{ productId: chair.id, quantity: 10 }],
-      '2026-12-05',
-      '2026-12-05',
+      '2030-12-05',
+      '2030-12-05',
     );
     await request(app).post(`${V1}/orders/${a}/hold`).set(auth(admin)).send({});
     expect((await confirm(app, admin, a)).status).toBe(200);
@@ -371,7 +371,7 @@ describe('Fase 03 — paket, ketersediaan, pesanan', () => {
     expect(errorCode(await confirm(app, admin, a))).toBe('INVALID_ORDER_STATE');
 
     expect(
-      (await check(app, admin, [{ productId: chair.id, quantity: 1 }], '2026-12-05', '2026-12-05'))
+      (await check(app, admin, [{ productId: chair.id, quantity: 1 }], '2030-12-05', '2030-12-05'))
         .ok,
     ).toBe(false);
     const cancel = await request(app)
@@ -380,7 +380,7 @@ describe('Fase 03 — paket, ketersediaan, pesanan', () => {
       .send({ note: 'batal' });
     expect(cancel.status).toBe(200);
     expect(
-      (await check(app, admin, [{ productId: chair.id, quantity: 10 }], '2026-12-05', '2026-12-05'))
+      (await check(app, admin, [{ productId: chair.id, quantity: 10 }], '2030-12-05', '2030-12-05'))
         .ok,
     ).toBe(true);
     // Alokasi tidak dihapus: tetap sebagai riwayat RELEASED.
@@ -401,8 +401,8 @@ describe('Fase 03 — paket, ketersediaan, pesanan', () => {
           admin,
           customer.id,
           [{ productId: speaker.id, quantity: 4 }],
-          '2026-12-10',
-          '2026-12-12',
+          '2030-12-10',
+          '2030-12-12',
         ),
       );
     }
@@ -431,8 +431,8 @@ describe('Fase 03 — paket, ketersediaan, pesanan', () => {
     const body = orderBody(
       customer.id,
       [{ productId: speaker.id, quantity: 1 }],
-      '2026-12-01',
-      '2026-12-01',
+      '2030-12-01',
+      '2030-12-01',
     );
 
     const created = await request(app)
@@ -475,8 +475,8 @@ describe('Fase 03 — paket, ketersediaan, pesanan', () => {
       admin,
       customer.id,
       [{ productId: speaker.id, quantity: 3 }],
-      '2026-12-10',
-      '2026-12-10',
+      '2030-12-10',
+      '2030-12-10',
     );
     const results = await Promise.all([
       confirm(app, admin, id),
@@ -501,8 +501,8 @@ describe('Fase 03 — paket, ketersediaan, pesanan', () => {
       app,
       admin,
       [{ productId: speaker.id, quantity: 5 }],
-      '2026-12-01',
-      '2026-12-01',
+      '2030-12-01',
+      '2030-12-01',
     );
     expect(probe.items[0]?.maxQuantity).toBe(1);
   });
@@ -520,8 +520,8 @@ describe('Fase 03 — paket, ketersediaan, pesanan', () => {
         orderBody(
           customer.id,
           [{ productId: speaker.id, quantity: 2 }],
-          '2026-12-01',
-          '2026-12-01',
+          '2030-12-01',
+          '2030-12-01',
         ),
       );
     const id = (created.body as { data: OrderDto }).data.id;
@@ -610,14 +610,14 @@ describe('Fase 03 — paket, ketersediaan, pesanan', () => {
         orderBody(
           customer.id,
           [{ productId: speaker.id, quantity: 2 }],
-          '2026-12-01',
-          '2026-12-02',
+          '2030-12-01',
+          '2030-12-02',
         ),
       );
     const order = (created.body as { data: OrderDto }).data;
     // 100.000 × 2 unit × 2 hari; deposit dinonaktifkan (selalu 0).
     expect(order).toMatchObject({
-      number: expect.stringMatching(/^ORD-2026-\d{6}$/) as string,
+      number: expect.stringMatching(/^ORD-\d{4}-\d{6}$/) as string,
       subtotal: 400000,
       depositTotal: 0,
       days: 2,
@@ -630,8 +630,8 @@ describe('Fase 03 — paket, ketersediaan, pesanan', () => {
         orderBody(
           customer.id,
           [{ productId: speaker.id, quantity: 3 }],
-          '2026-12-01',
-          '2026-12-01',
+          '2030-12-01',
+          '2030-12-01',
         ),
       );
     expect((edit.body as { data: OrderDto }).data.subtotal).toBe(300000);
@@ -645,8 +645,8 @@ describe('Fase 03 — paket, ketersediaan, pesanan', () => {
         orderBody(
           customer.id,
           [{ productId: speaker.id, quantity: 1 }],
-          '2026-12-01',
-          '2026-12-01',
+          '2030-12-01',
+          '2030-12-01',
         ),
       );
     expect(errorCode(locked)).toBe('ORDER_NOT_DRAFT');
@@ -684,14 +684,14 @@ describe('Fase 03 — paket, ketersediaan, pesanan', () => {
       admin,
       customer.id,
       [{ productId: speaker.id, quantity: 1 }],
-      '2026-12-01',
-      '2026-12-01',
+      '2030-12-01',
+      '2030-12-01',
     );
     const body = orderBody(
       customer.id,
       [{ productId: speaker.id, quantity: 1 }],
-      '2026-12-02',
-      '2026-12-02',
+      '2030-12-02',
+      '2030-12-02',
     );
 
     const tokens: Record<string, string> = {};
@@ -780,21 +780,21 @@ describe('Fase 03 — paket, ketersediaan, pesanan', () => {
     const customer = await seedCustomer();
     const post = (body: object) => request(app).post(`${V1}/orders`).set(auth(admin)).send(body);
     const item = { productId: speaker.id, quantity: 1 };
-    expect((await post(orderBody(customer.id, [item], '2026-12-05', '2026-12-01'))).status).toBe(
+    expect((await post(orderBody(customer.id, [item], '2030-12-05', '2030-12-01'))).status).toBe(
       400,
     );
-    expect((await post(orderBody(customer.id, [item], '2026-01-01', '2026-12-31'))).status).toBe(
+    expect((await post(orderBody(customer.id, [item], '2026-01-01', '2030-12-31'))).status).toBe(
       400,
     );
     expect(
-      (await post(orderBody(customer.id, [item, item], '2026-12-01', '2026-12-01'))).status,
+      (await post(orderBody(customer.id, [item, item], '2030-12-01', '2030-12-01'))).status,
     ).toBe(400);
     expect(
-      (await post(orderBody(customer.id, [{ ...item, quantity: 0 }], '2026-12-01', '2026-12-01')))
+      (await post(orderBody(customer.id, [{ ...item, quantity: 0 }], '2030-12-01', '2030-12-01')))
         .status,
     ).toBe(400);
     await db.customer.update({ where: { id: customer.id }, data: { active: false } });
-    expect(errorCode(await post(orderBody(customer.id, [item], '2026-12-01', '2026-12-01')))).toBe(
+    expect(errorCode(await post(orderBody(customer.id, [item], '2030-12-01', '2030-12-01')))).toBe(
       'CUSTOMER_INACTIVE',
     );
   });
@@ -811,8 +811,8 @@ describe('Fase 03 — paket, ketersediaan, pesanan', () => {
         orderBody(
           customer.id,
           [{ productId: speaker.id, quantity: 2 }],
-          '2026-12-10',
-          '2026-12-11',
+          '2030-12-10',
+          '2030-12-11',
         ),
       );
     const id = (created.body as { data: OrderDto }).data.id;
@@ -844,48 +844,48 @@ describe('Fase 03 — paket, ketersediaan, pesanan', () => {
         { productId: meter.id, quantity: 2 },
         { productId: speaker.id, quantity: 3 },
       ],
-      '2026-12-03',
-      '2026-12-05',
+      '2030-12-03',
+      '2030-12-05',
     );
     const pending = await quotedOrder(
       app,
       admin,
       customer.id,
       [{ productId: speaker.id, quantity: 1 }],
-      '2026-12-03',
-      '2026-12-03',
+      '2030-12-03',
+      '2030-12-03',
     );
     expect((await confirm(app, admin, a)).status).toBe(200);
 
     const month = await request(app)
-      .get(`${V1}/calendar?from=2026-12-01&to=2026-12-31`)
+      .get(`${V1}/calendar?from=2030-12-01&to=2030-12-31`)
       .set(auth(admin));
     const days = (month.body as { data: CalendarDayDto[] }).data;
     expect(days).toHaveLength(31);
-    expect(days.find((d) => d.date === '2026-12-03')).toMatchObject({
+    expect(days.find((d) => d.date === '2030-12-03')).toMatchObject({
       outgoingOrders: 1,
       outgoingUnits: 11,
     });
-    expect(days.find((d) => d.date === '2026-12-05')).toMatchObject({
+    expect(days.find((d) => d.date === '2030-12-05')).toMatchObject({
       returningOrders: 1,
       returningUnits: 11,
     });
-    expect(days.find((d) => d.date === '2026-12-04')).toMatchObject({
+    expect(days.find((d) => d.date === '2030-12-04')).toMatchObject({
       outgoingOrders: 0,
       returningOrders: 0,
     });
 
     // Kalender depan: semua pesanan aktif (termasuk yang belum dikonfirmasi) sebagai blok rentang.
     const blocks = await request(app)
-      .get(`${V1}/calendar/orders?from=2026-12-01&to=2026-12-31`)
+      .get(`${V1}/calendar/orders?from=2030-12-01&to=2030-12-31`)
       .set(auth(admin));
     const orders = (blocks.body as { data: CalendarOrderDto[] }).data;
     expect(orders.map((o) => o.orderId)).toContain(a);
     expect(orders.find((o) => o.orderId === a)).toMatchObject({
       customerName: 'PT Acara Megah',
       customerId: expect.any(String) as string,
-      startDate: '2026-12-03',
-      endDate: '2026-12-05',
+      startDate: '2030-12-03',
+      endDate: '2030-12-05',
     });
     // Popover kalender: paket diuraikan ke aset fisik (8 LED Panel + 3 Speaker = 11 aset).
     const content = orders.find((o) => o.orderId === a);
@@ -898,11 +898,11 @@ describe('Fase 03 — paket, ketersediaan, pesanan', () => {
     );
     expect(orders.length).toBeGreaterThanOrEqual(2);
     const outside = await request(app)
-      .get(`${V1}/calendar/orders?from=2027-02-01&to=2027-02-28`)
+      .get(`${V1}/calendar/orders?from=2031-02-01&to=2031-02-28`)
       .set(auth(admin));
     expect((outside.body as { data: unknown[] }).data).toHaveLength(0);
 
-    const day = await request(app).get(`${V1}/calendar/day?date=2026-12-03`).set(auth(admin));
+    const day = await request(app).get(`${V1}/calendar/day?date=2030-12-03`).set(auth(admin));
     const detail = (day.body as { data: CalendarDayDetailDto }).data;
     expect(detail.outgoing).toHaveLength(1); // pesanan yang belum dikonfirmasi tidak tampil
     expect(detail.returning).toHaveLength(0);
@@ -922,7 +922,7 @@ describe('Fase 03 — paket, ketersediaan, pesanan', () => {
 
     // Kalender ketersediaan harian per produk fisik.
     const stock = await request(app)
-      .get(`${V1}/availability/calendar?from=2026-12-03&to=2026-12-04&productId=${meter.id}`)
+      .get(`${V1}/availability/calendar?from=2030-12-03&to=2030-12-04&productId=${meter.id}`)
       .set(auth(admin));
     const rows = (
       stock.body as {
@@ -937,14 +937,14 @@ describe('Fase 03 — paket, ketersediaan, pesanan', () => {
     ).data;
     expect(rows).toEqual([
       expect.objectContaining({
-        date: '2026-12-03',
+        date: '2030-12-03',
         productName: 'LED Panel',
         total: 16,
         confirmed: 8,
         remaining: 8,
       }),
       expect.objectContaining({
-        date: '2026-12-04',
+        date: '2030-12-04',
         productName: 'LED Panel',
         total: 16,
         confirmed: 8,

@@ -7,6 +7,7 @@ import {
   type IncidentUrgency,
   type PickListSummaryDto,
   type ReplacementTaskDto,
+  type TransferDto,
   type Role,
 } from '@eventra/shared';
 
@@ -16,6 +17,8 @@ export type TaskKind =
   | 'PICK_LIST_RETURN'
   | 'REPLACEMENT_PREPARE'
   | 'REPLACEMENT_RECEIVE'
+  | 'TRANSFER_HANDOVER'
+  | 'TRANSFER_RECEIVE'
   | 'INCIDENT';
 
 export interface Task {
@@ -37,6 +40,7 @@ export interface Task {
 export interface TaskSources {
   pickLists: PickListSummaryDto[];
   replacements: ReplacementTaskDto[];
+  transfers: TransferDto[];
   incidents: IncidentSummaryDto[];
 }
 
@@ -56,6 +60,7 @@ export function taskSourcesFor(role: Role) {
       // Pelanggan menerima pengganti lewat halaman portal, bukan daftar tugas.
       (role !== 'CUSTOMER' && hasCapability(role, 'replacement.receive')),
     incidents: hasCapability(role, 'incident.read'),
+    transfers: role !== 'CUSTOMER' && hasCapability(role, 'transfer.handover'),
   };
 }
 
@@ -146,6 +151,36 @@ export function buildTasks(role: Role, data: Partial<TaskSources>): Task[] {
     }
   }
 
+  if (hasCapability(role, 'transfer.handover')) {
+    for (const tr of data.transfers ?? []) {
+      const base = {
+        key: `tf:${tr.id}`,
+        title: `${tr.number} · ${tr.from.number} → ${tr.to.number}`,
+        subtitle: `${tr.from.eventLocation} → ${tr.to.eventLocation}`,
+        to: `/transfers/${tr.id}`,
+      };
+      if (tr.status === 'PLANNED') {
+        tasks.push({
+          ...base,
+          kind: 'TRANSFER_HANDOVER',
+          status: tr.items.length > 0 ? 'Cek di asal berjalan' : 'Cek barang di lokasi asal',
+          badge: 'warning',
+          priority: 60,
+          at: tr.from.endDate,
+        });
+      } else if (tr.status === 'IN_TRANSIT') {
+        tasks.push({
+          ...base,
+          kind: 'TRANSFER_RECEIVE',
+          status: 'Barang dalam perjalanan: terima di tujuan',
+          badge: 'primary',
+          priority: 65,
+          at: tr.to.startDate,
+        });
+      }
+    }
+  }
+
   for (const i of data.incidents ?? []) {
     if (i.status !== 'DRAFT' && !OPEN_INCIDENT_STATUSES.includes(i.status)) continue;
     tasks.push({
@@ -168,12 +203,17 @@ export function buildTasks(role: Role, data: Partial<TaskSources>): Task[] {
 export function fieldAccess(role: Role) {
   const can = (c: Capability) => hasCapability(role, c);
   return {
-    tasks: can('warehouse.read') || can('incident.read') || can('replacement.receive'),
+    tasks:
+      can('warehouse.read') ||
+      can('transfer.handover') ||
+      can('incident.read') ||
+      can('replacement.receive'),
     incidents: can('incident.read'),
     reportIncident: can('incident.report'),
     scanWarehouse: can('warehouse.write'),
     receiveReplacement: can('replacement.receive'),
     viewDocuments: can('warehouse.read'),
     checkAsset: can('asset.read'),
+    handleTransfer: can('transfer.handover'),
   };
 }

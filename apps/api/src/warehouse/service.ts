@@ -40,7 +40,13 @@ export const summaryInclude = {
   order: { include: { customer: { select: { name: true } } } },
   lines: true,
   items: {
-    select: { status: true, productId: true, extra: true, product: { select: sizeSelect } },
+    select: {
+      status: true,
+      productId: true,
+      extra: true,
+      transferItemId: true,
+      product: { select: sizeSelect },
+    },
   },
   documents: {
     select: { id: true, number: true, version: true, type: true },
@@ -90,6 +96,8 @@ export interface ProgressItem {
   productId: string;
   status: string;
   extra: boolean;
+  /** Terisi bila aset diterima dari event lain (transfer); sudah di lokasi, tidak perlu verifikasi gudang. */
+  transferItemId?: string | null;
   product: { areaPoolId: string | null; widthCm: number | null; heightCm: number | null };
 }
 
@@ -106,7 +114,7 @@ const itemAreaCm2 = (i: ProgressItem): number => unitAreaCm2(i.product) ?? 0;
 /** Item yang memenuhi baris: kabinet anggota (kelompok per meter), atau produk sama yang bukan tambahan. */
 const itemsOfLine = (l: ProgressLine, items: ProgressItem[]) =>
   l.areaPool
-    ? items.filter((i) => i.product.areaPoolId === l.productId)
+    ? items.filter((i) => i.product.areaPoolId === l.productId && !i.extra)
     : items.filter((i) => i.productId === l.productId && !i.extra);
 
 /**
@@ -135,16 +143,27 @@ export function lineProgress(
  * luas kabinet kelompok "per meter" PAS sama dengan luas dipesan, dan setiap baris stok tidak
  * terbatas sudah dikemas minimal sebesar kebutuhannya (hitung jumlah).
  */
-export function pickListComplete(lines: ProgressLine[], items: ProgressItem[]): boolean {
+export function pickListComplete(
+  lines: ProgressLine[],
+  items: ProgressItem[],
+  /**
+   * Barang yang masih dalam perjalanan dari event lain (transfer, belum diterima), per produk baris:
+   * unit, cm² (kelompok per meter), atau jumlah hitung. Dianggap memenuhi kebutuhan agar bagian gudang
+   * tidak menunggu event asal.
+   */
+  incoming: ReadonlyMap<string, number> = new Map(),
+): boolean {
   return (
-    items.every((i) => i.status === 'VERIFIED') &&
+    // Barang transfer sudah ada di lokasi event (diterima PIC), jadi tidak melewati verifikasi gudang.
+    items.every((i) => i.status === 'VERIFIED' || Boolean(i.transferItemId)) &&
     lines.every((l) => {
-      if (l.unlimited) return (l.packedQty ?? 0) >= l.quantity;
+      const inc = incoming.get(l.productId) ?? 0;
+      if (l.unlimited) return (l.packedQty ?? 0) + inc >= l.quantity;
       const mine = itemsOfLine(l, items);
       if (l.areaPool) {
-        return mine.reduce((n, i) => n + itemAreaCm2(i), 0) === l.quantity * CM2_PER_M2;
+        return mine.reduce((n, i) => n + itemAreaCm2(i), 0) + inc === l.quantity * CM2_PER_M2;
       }
-      return mine.length === l.quantity;
+      return mine.length + inc === l.quantity;
     })
   );
 }
@@ -475,42 +494,107 @@ export async function buildPayload(
         include: {
           asset: { select: { code: true, serial: true } },
           product: { select: { name: true, ...sizeSelect } },
+          // Transfer antar-event: diserahkan ke event lain (transferSource) atau diterima dari event lain.
+          transferSource: {
+            select: {
+              transfer: { select: { number: true, toOrder: { select: { number: true } } } },
+            },
+          },
+          transferItem: {
+            select: {
+              transfer: { select: { number: true, fromOrder: { select: { number: true } } } },
+            },
+          },
         },
         orderBy: { pickedAt: 'asc' },
       },
     },
   });
+  // Jumlah barang hitungan yang berpindah antar-event (tidak dihitung hilang).
+  const countedTransfers = async (side: 'from' | 'to') => {
+    const rows = await tx.eventTransferItem.groupBy({
+      by: ['productId'],
+      where: {
+        assetId: null,
+        ...(side === 'to' ? { receivedAt: { not: null } } : {}),
+        transfer: {
+          ...(side === 'from' ? { fromOrderId: pick.orderId } : { toOrderId: pick.orderId }),
+          status: { in: ['IN_TRANSIT', 'RECEIVED'] },
+        },
+      },
+      _sum: { quantity: true },
+    });
+    return new Map(rows.map((r) => [r.productId, r._sum.quantity ?? 0]));
+  };
+  const transferredOut = await countedTransfers('from');
+  const transferredIn = await countedTransfers('to');
   const warehouseRole = type === 'OUT' ? 'WAREHOUSE_OUT' : 'WAREHOUSE_IN';
   const warehouse =
     pick.order.pics.find((p) => p.role === warehouseRole) ??
     pick.order.pics.find((p) => p.role === 'WAREHOUSE_OUT' || p.role === 'WAREHOUSE_IN');
   const dispatched = pick.items.filter((i) => i.dispatchedAt !== null);
   const items: HandoverItemSnapshot[] = dispatched
-    .map((i) =>
-      type === 'OUT'
+    .map((i): HandoverItemSnapshot => {
+      const from = i.transferItem?.transfer;
+      const to = i.transferSource?.transfer;
+      const inbound = from
         ? {
-            assetCode: i.asset.code,
-            productName: i.product.name,
-            serial: i.asset.serial,
-            condition: i.dispatchCondition,
-            scannedAt: (i.dispatchedAt ?? i.verifiedAt)?.toISOString() ?? null,
-            status: 'DISPATCHED' as const,
-            note: i.extra ? 'Tambahan (include)' : null,
-            extra: i.extra,
+            transfer: {
+              number: from.number,
+              direction: 'IN' as const,
+              orderNumber: from.fromOrder.number,
+            },
           }
-        : {
-            assetCode: i.asset.code,
-            productName: i.product.name,
-            serial: i.asset.serial,
-            condition: i.returnCondition,
-            scannedAt: i.returnedAt?.toISOString() ?? null,
-            status: i.status,
-            note: i.returnNote,
-            extra: i.extra,
-          },
-    )
+        : {};
+      const outbound = to
+        ? {
+            transfer: {
+              number: to.number,
+              direction: 'OUT' as const,
+              orderNumber: to.toOrder.number,
+            },
+          }
+        : {};
+      const damagedNote = i.damagedFromOrigin ? 'rusak dari event asal' : null;
+      if (type === 'OUT') {
+        return {
+          assetCode: i.asset.code,
+          productName: i.product.name,
+          serial: i.asset.serial,
+          condition: i.dispatchCondition,
+          scannedAt: (i.dispatchedAt ?? i.verifiedAt)?.toISOString() ?? null,
+          status: 'DISPATCHED' as const,
+          note: from
+            ? [`Diterima dari ${from.fromOrder.number}`, damagedNote].filter(Boolean).join('; ')
+            : i.extra
+              ? 'Tambahan (include)'
+              : null,
+          extra: i.extra,
+          ...inbound,
+        };
+      }
+      return {
+        assetCode: i.asset.code,
+        productName: i.product.name,
+        serial: i.asset.serial,
+        condition: i.returnCondition,
+        scannedAt: i.returnedAt?.toISOString() ?? null,
+        status: i.status,
+        note: to
+          ? [`Dialihkan ke ${to.toOrder.number}`, i.returnNote].filter(Boolean).join('; ')
+          : from
+            ? [`Dari ${from.fromOrder.number}`, damagedNote, i.returnNote]
+                .filter(Boolean)
+                .join('; ')
+            : i.returnNote,
+        extra: i.extra,
+        ...inbound,
+        ...outbound,
+      };
+    })
     .sort((a, b) => a.assetCode.localeCompare(b.assetCode));
   const returned = dispatched.filter((i) => i.status === 'RETURNED').length;
+  const transferred = dispatched.filter((i) => i.status === 'TRANSFERRED').length;
   return {
     type,
     orderNumber: pick.order.number,
@@ -547,12 +631,16 @@ export async function buildPayload(
       .map((l) => {
         const packed = l.packedQty ?? 0;
         const returned = type === 'RETURN' ? l.returnedQty : null;
+        const out = transferredOut.get(l.productId) ?? 0;
+        const received = transferredIn.get(l.productId) ?? 0;
         return {
           productName: l.product.name,
           required: l.quantity,
           packed,
           returned,
-          lost: returned === null ? null : packed - returned,
+          lost: returned === null ? null : packed - out - returned,
+          ...(out > 0 ? { transferredOut: out } : {}),
+          ...(received > 0 ? { transferredIn: received } : {}),
         };
       })
       .sort((a, b) => a.productName.localeCompare(b.productName)),
@@ -560,7 +648,12 @@ export async function buildPayload(
     summary:
       type === 'OUT'
         ? { expected: dispatched.length, returned: 0, missing: 0 }
-        : { expected: dispatched.length, returned, missing: dispatched.length - returned },
+        : {
+            expected: dispatched.length,
+            returned,
+            missing: dispatched.length - returned - transferred,
+            ...(transferred > 0 ? { transferred } : {}),
+          },
     note,
   };
 }

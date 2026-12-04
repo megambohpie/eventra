@@ -45,6 +45,16 @@ export const CAPABILITIES = [
   'finance.write',
   /** Kebijakan keuangan: atur denda keterlambatan dan hapuskan denda. Hanya Owner. */
   'finance.policy',
+  /** Melihat transfer antar-event (admin, gudang, koordinator; PIC lapangan hanya pada pesanannya). */
+  'transfer.read',
+  /** Merencanakan, mengubah, membatalkan transfer antar-event. */
+  'transfer.write',
+  /** Cek barang di lokasi asal dan terima di lokasi tujuan (scan/hitung, kondisi, foto). */
+  'transfer.handover',
+  /** Melihat temuan kerusakan/kehilangan saat retur. */
+  'damage.read',
+  /** Memutuskan temuan: tagih (invoice kerusakan) atau tidak ditagihkan. Hanya Owner/Admin. */
+  'damage.decide',
   'dashboard.read',
 ] as const;
 export type Capability = (typeof CAPABILITIES)[number];
@@ -67,6 +77,8 @@ export const ROLE_CAPABILITIES: Record<Role, readonly Capability[]> = {
     'order.price.read',
     'availability.read',
     'warehouse.read',
+    'transfer.read',
+    'damage.read',
     // Review insiden dan tiket servis (TECHNICAL_SPEC §3: koordinator menangani insiden/penggantian).
     'incident.read',
     'incident.report',
@@ -87,6 +99,10 @@ export const ROLE_CAPABILITIES: Record<Role, readonly Capability[]> = {
     'availability.read',
     'warehouse.read',
     'warehouse.write',
+    'transfer.read',
+    'transfer.write',
+    'transfer.handover',
+    'damage.read',
     'handover.sign',
     // Keputusan owner: gudang boleh verifikasi akhir lewat checklist/kode aset (tercatat sebagai scan MANUAL).
     'scan.manual',
@@ -95,7 +111,14 @@ export const ROLE_CAPABILITIES: Record<Role, readonly Capability[]> = {
     'service.write',
   ],
   // PIC lapangan: lapor insiden, lihat laporannya sendiri, dan terima aset pengganti.
-  FIELD_PIC: ['incident.read', 'incident.report', 'replacement.receive'],
+  FIELD_PIC: [
+    'incident.read',
+    'incident.report',
+    'replacement.receive',
+    // Cek di asal dan terima di tujuan; dibatasi pada pesanan tempat ia ditugaskan sebagai PIC lapangan.
+    'transfer.read',
+    'transfer.handover',
+  ],
   // Pelanggan hanya lewat portal per pesanan; cakupan dibatasi pada pesanannya sendiri di API.
   CUSTOMER: ['incident.read', 'incident.report', 'replacement.receive'],
 };

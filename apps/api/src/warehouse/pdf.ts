@@ -60,6 +60,7 @@ const STATUS_ID: Record<string, string> = {
   MISSING: 'Selisih/hilang',
   VERIFIED: 'Terverifikasi',
   PICKED: 'Dipilih',
+  TRANSFERRED: 'Dialihkan',
 };
 
 /** PDF surat jalan / berita acara dibuat dari snapshot dokumen (immutable) dan tanda tangan tersimpan. */

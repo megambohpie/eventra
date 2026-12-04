@@ -9,9 +9,10 @@ import { ScanRejected, type Tx } from '../warehouse/service';
 export interface ScanContext {
   action: ScanAction;
   method: ScanMethod;
-  entity: 'incident' | 'replacement_task';
+  entity: 'incident' | 'replacement_task' | 'event_transfer';
   entityId?: string;
   orderId?: string;
+  pickListId?: string;
   incidentId?: string;
   replacementTaskId?: string;
 }
@@ -38,6 +39,7 @@ export async function guardedScan<T>(
           method: ctx.method,
           reason: error.code,
           orderId: ctx.orderId ?? null,
+          pickListId: ctx.pickListId ?? null,
           incidentId: ctx.incidentId ?? null,
           replacementTaskId: ctx.replacementTaskId ?? null,
           assetId: error.assetId,

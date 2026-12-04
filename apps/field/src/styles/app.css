@@ -121,6 +121,9 @@
   .ev-badges {
     @apply flex flex-wrap gap-2;
   }
+  .ev-inline {
+    @apply flex items-center gap-2;
+  }
   .ev-between {
     @apply flex items-center justify-between gap-2;
   }

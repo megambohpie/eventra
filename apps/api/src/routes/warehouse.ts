@@ -41,7 +41,14 @@ import { parseId } from '../http';
 import { QR_TOKEN_PATTERN } from '../assets/service';
 import { claimTransition, recordStatus, toSummaryDto as toOrderSummary } from '../orders/service';
 import { recordLateFee } from '../finance/service';
+import { recordFinding } from '../damage/service';
 import { assetBlockers } from '../incidents/service';
+import {
+  assertNoPendingTransferOut,
+  incomingFor,
+  receivedInQty,
+  transferredOutQty,
+} from '../transfers/service';
 import { buildHandoverPdf, type PdfSignature } from '../warehouse/pdf';
 import {
   ScanRejected,
@@ -499,7 +506,7 @@ export function warehouseRouter(db: PrismaClient): Router {
           where: { pickListId: id, status: { in: ACTIVE } },
           include: { product: { select: sizeSelect } },
         });
-        const complete = pickListComplete(pick.lines, items);
+        const complete = pickListComplete(pick.lines, items, await incomingFor(tx, pick.orderId));
         if (complete && pick.status === 'OPEN') {
           await tx.pickList.update({ where: { id }, data: { status: 'VERIFIED' } });
         }
@@ -577,9 +584,11 @@ export function warehouseRouter(db: PrismaClient): Router {
             'Status pesanan tidak mengizinkan hitungan',
           );
         }
+        // Barang hitungan yang sudah diterima dari event lain (transfer) ikut dalam jumlah dikemas.
+        const receivedIn = (await receivedInQty(tx, pick.orderId)).get(line.productId) ?? 0;
         await tx.pickListLine.update({
           where: { id: line.id },
-          data: { packedQty: input.quantity },
+          data: { packedQty: input.quantity + receivedIn },
         });
         // Status siap-keluar mengikuti hitungan terbaru (naik bila lengkap, turun bila dikurangi).
         const [lines, items] = await Promise.all([
@@ -589,7 +598,7 @@ export function warehouseRouter(db: PrismaClient): Router {
             include: { product: { select: sizeSelect } },
           }),
         ]);
-        const complete = pickListComplete(lines, items);
+        const complete = pickListComplete(lines, items, await incomingFor(tx, pick.orderId));
         if (complete && pick.status === 'OPEN') {
           await tx.pickList.update({ where: { id }, data: { status: 'VERIFIED' } });
         } else if (!complete && pick.status === 'VERIFIED') {
@@ -603,11 +612,15 @@ export function warehouseRouter(db: PrismaClient): Router {
             'Pick list tidak sedang menunggu pengembalian',
           );
         }
-        if (input.quantity > (line.packedQty ?? 0)) {
+        await assertNoPendingTransferOut(tx, pick.orderId);
+        // Barang yang diserahkan ke event lain tidak ikut pulang: batas kembali = dikemas − dialihkan.
+        const transferred = (await transferredOutQty(tx, pick.orderId)).get(line.productId) ?? 0;
+        const returnable = (line.packedQty ?? 0) - transferred;
+        if (input.quantity > returnable) {
           throw new HttpError(
             409,
             'COUNT_EXCEEDS_PACKED',
-            `Jumlah kembali melebihi yang dikeluarkan (${line.packedQty ?? 0})`,
+            `Jumlah kembali melebihi yang dikeluarkan (${returnable}${transferred > 0 ? `, ${transferred} dialihkan ke event lain` : ''})`,
           );
         }
         await tx.pickListLine.update({
@@ -708,10 +721,14 @@ export function warehouseRouter(db: PrismaClient): Router {
           );
         }
         // Verifikasi ulang terhadap pick list: jumlah per produk dan kondisi aset saat ini.
+        // Barang transfer sudah di lokasi event (diterima PIC); yang masih di jalan dihitung sebagai "datang".
+        const incoming = await incomingFor(tx, pick.orderId);
+        const own = pick.items.filter((i) => !i.transferItemId);
         const problems: string[] = [];
         for (const l of pick.lines) {
+          const inc = incoming.get(l.productId) ?? 0;
           if (l.unlimited) {
-            if ((l.packedQty ?? 0) < l.quantity) {
+            if ((l.packedQty ?? 0) + inc < l.quantity) {
               problems.push(`${l.product.name}: ${l.packedQty ?? 0}/${l.quantity}`);
             }
             continue;
@@ -719,21 +736,29 @@ export function warehouseRouter(db: PrismaClient): Router {
           if (l.areaPool) {
             // Kelompok "per meter": luas kabinet terverifikasi harus pas dengan luas dipesan.
             const cm2 = pick.items
-              .filter((i) => i.product.areaPoolId === l.productId && i.status === 'VERIFIED')
+              .filter(
+                (i) =>
+                  i.product.areaPoolId === l.productId &&
+                  !i.extra &&
+                  (i.status === 'VERIFIED' || i.transferItemId),
+              )
               .reduce((n, i) => n + (unitAreaCm2(i.product) ?? 0), 0);
-            if (cm2 !== l.quantity * CM2_PER_M2) {
+            if (cm2 + inc !== l.quantity * CM2_PER_M2) {
               problems.push(`${l.product.name}: ${cm2 / CM2_PER_M2}/${l.quantity} m²`);
             }
             continue;
           }
           const verified = pick.items.filter(
-            (i) => i.productId === l.productId && !i.extra && i.status === 'VERIFIED',
+            (i) =>
+              i.productId === l.productId &&
+              !i.extra &&
+              (i.status === 'VERIFIED' || i.transferItemId),
           ).length;
-          if (verified !== l.quantity) {
+          if (verified + inc !== l.quantity) {
             problems.push(`${l.product.name}: ${verified}/${l.quantity}`);
           }
         }
-        for (const i of pick.items) {
+        for (const i of own) {
           if (i.asset.status !== 'PREPARED' || i.asset.condition === 'DAMAGED') {
             problems.push(`${i.asset.code}: ${i.asset.status}/${i.asset.condition}`);
           }
@@ -750,7 +775,7 @@ export function warehouseRouter(db: PrismaClient): Router {
         }
 
         const now = new Date();
-        for (const item of pick.items) {
+        for (const item of own) {
           await moveAsset(tx, item.asset, 'CHECKED_OUT', user.id, `Keluar gudang (${pick.number})`);
           await tx.pickListItem.update({
             where: { id: item.id },
@@ -860,6 +885,7 @@ export function warehouseRouter(db: PrismaClient): Router {
               'Pick list tidak sedang menunggu pengembalian',
             );
           }
+          await assertNoPendingTransferOut(tx, pick.orderId);
           const asset = await resolveAsset(tx, input);
           const item = pick.items.find((i) => i.assetId === asset.id);
           if (!item) {
@@ -929,6 +955,20 @@ export function warehouseRouter(db: PrismaClient): Router {
               returnNote: input.note ?? null,
             },
           });
+          // Barang rusak saat retur: catat temuan (fakta saja; admin memutuskan tagih atau tidak). Barang yang
+          // sudah rusak dari event asal tidak membebani pesanan ini.
+          if (input.condition === 'DAMAGED' && !item.damagedFromOrigin) {
+            await recordFinding(tx, {
+              orderId: pick.orderId,
+              pickListId: id,
+              assetId: asset.id,
+              productId: asset.productId,
+              kind: 'DAMAGED',
+              condition: input.condition,
+              note: input.note ?? null,
+              actorId: user.id,
+            });
+          }
           await tx.scanEvent.create({
             data: {
               action: 'RETURN',
@@ -985,6 +1025,8 @@ export function warehouseRouter(db: PrismaClient): Router {
         }
         // Barang stok tidak terbatas wajib dihitung saat kembali (0 = semua tidak kembali).
         // Selisih (dikemas − kembali) hanya dicatat; tidak memblokir dan tidak membuat status ISSUE.
+        await assertNoPendingTransferOut(tx, pick.orderId);
+        const transferredByProduct = await transferredOutQty(tx, pick.orderId);
         const uncounted = pick.lines.filter((l) => l.unlimited && l.returnedQty === null);
         if (uncounted.length > 0) {
           const names = uncounted.map((l) => l.product.name);
@@ -996,8 +1038,15 @@ export function warehouseRouter(db: PrismaClient): Router {
           );
         }
         const lostCounted = pick.lines
-          .filter((l) => l.unlimited && (l.packedQty ?? 0) > (l.returnedQty ?? 0))
-          .map((l) => `${l.product.name} −${(l.packedQty ?? 0) - (l.returnedQty ?? 0)}`);
+          .map((l) => ({
+            l,
+            lost:
+              (l.packedQty ?? 0) -
+              (l.returnedQty ?? 0) -
+              (transferredByProduct.get(l.productId) ?? 0),
+          }))
+          .filter(({ l, lost }) => l.unlimited && lost > 0)
+          .map(({ l, lost }) => `${l.product.name} −${lost}`);
         const unresolved = pick.items.filter((i) => i.status === 'DISPATCHED');
         if (unresolved.length > 0 && !input.acceptMissing) {
           const codes = unresolved.map((i) => i.asset.code);
@@ -1023,6 +1072,16 @@ export function warehouseRouter(db: PrismaClient): Router {
               `Selisih pengembalian (${pick.number})`,
             );
           }
+          await recordFinding(tx, {
+            orderId: pick.orderId,
+            pickListId: id,
+            assetId: item.assetId,
+            productId: item.productId,
+            kind: 'MISSING',
+            condition: null,
+            note: input.note ?? null,
+            actorId: user.id,
+          });
           await tx.scanEvent.create({
             data: {
               action: 'RETURN_MISSING',
