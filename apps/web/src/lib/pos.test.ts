@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { cartTotals, clampQty, priceDiffPercent, setCartQty } from './pos';
+import { cartTotals, clampQty, priceDiffPercent, setCartQty, withSpare } from './pos';
 
 describe('pos', () => {
+  it('cadangan menambah kebutuhan fisik tetapi tidak harga', () => {
+    expect(withSpare({ a: 10, b: 2 }, { a: 2, c: 5 })).toEqual({ a: 12, b: 2 });
+  });
+
   it('clampQty: ketikan dibersihkan dan dibatasi stok', () => {
     expect(clampQty('12')).toBe(12);
     expect(clampQty('abc')).toBe(0);

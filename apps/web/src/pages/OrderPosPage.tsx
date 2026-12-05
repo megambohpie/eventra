@@ -35,7 +35,14 @@ import { SearchSelect } from '@/components/ui/SearchSelect';
 import { useResource } from '@/hooks/useResource';
 import { formatRupiah } from '@/lib/format';
 import { notify } from '@/lib/notifications';
-import { cartTotals, clampQty, priceDiffPercent, setCartQty, type Cart } from '@/lib/pos';
+import {
+  withSpare,
+  cartTotals,
+  clampQty,
+  priceDiffPercent,
+  setCartQty,
+  type Cart,
+} from '@/lib/pos';
 import { physicalUsed, stockEntry, unitsLeft, type StockMap } from '@/lib/stock';
 
 const CHUNK = 50;
@@ -90,6 +97,12 @@ function PosForm({ order, initialStart, products, customers, reloadCustomers }: 
   const [note, setNote] = useState(order?.note ?? '');
   const [cart, setCart] = useState<Cart>(
     Object.fromEntries((order?.items ?? []).map((i) => [i.productId, i.quantity])),
+  );
+  // Cadangan per produk: unit tambahan tanpa harga, ikut mengunci stok.
+  const [spare, setSpare] = useState<Cart>(
+    Object.fromEntries(
+      (order?.items ?? []).filter((i) => i.spareQty > 0).map((i) => [i.productId, i.spareQty]),
+    ),
   );
   // Harga final per produk hasil negosiasi (digit; kosong/tidak ada = harga default produk).
   const [prices, setPrices] = useState<Record<string, string>>(() =>
@@ -174,7 +187,7 @@ function PosForm({ order, initialStart, products, customers, reloadCustomers }: 
       : priceDiffPercent(totals.subtotal, totals.listSubtotal);
   const cartLines = products.filter((p) => (cart[p.id] ?? 0) > 0);
   // Sisa stok per produk setelah isi keranjang (negatif = keranjang melebihi stok bersama).
-  const used = stock ? physicalUsed(stock, cart) : undefined;
+  const used = stock ? physicalUsed(stock, withSpare(cart, spare)) : undefined;
   const leftOf = (productId: string): number | undefined => {
     const entry = stock?.[productId];
     return entry && used ? unitsLeft(entry, used) : undefined;
@@ -186,7 +199,7 @@ function PosForm({ order, initialStart, products, customers, reloadCustomers }: 
       const entry = stock?.[productId];
       // Batas kuantitas = jumlah sekarang + sisa; dihitung dari keranjang sebelumnya agar tak basi.
       const cap = entry
-        ? (prev[productId] ?? 0) + unitsLeft(entry, physicalUsed(stock, prev))
+        ? (prev[productId] ?? 0) + unitsLeft(entry, physicalUsed(stock, withSpare(prev, spare)))
         : undefined;
       return setCartQty(prev, productId, clampQty(raw, cap));
     });
@@ -210,6 +223,7 @@ function PosForm({ order, initialStart, products, customers, reloadCustomers }: 
         items: cartLines.map((p) => ({
           productId: p.id,
           quantity: cart[p.id] ?? 0,
+          spareQty: spare[p.id] ?? 0,
           unitPrice: !lump && priceNums[p.id] !== undefined ? priceNums[p.id] : null,
         })),
       };
@@ -436,6 +450,26 @@ function PosForm({ order, initialStart, products, customers, reloadCustomers }: 
                       {!lump && (
                         <span>{formatRupiah(price * (cart[p.id] ?? 0) * totals.days)}</span>
                       )}
+                    </div>
+                    <div className="ev-pos__line-price">
+                      <label className="ev-hint" htmlFor={`spare-${p.id}`}>
+                        {t('orders.pos.spare')}
+                      </label>
+                      <input
+                        id={`spare-${p.id}`}
+                        type="number"
+                        className="input input-sm ev-control ev-pos__qty-input"
+                        min={0}
+                        step={1}
+                        value={spare[p.id] ?? 0}
+                        onChange={(e) =>
+                          setSpare((prev) => ({
+                            ...prev,
+                            [p.id]: Math.max(0, Math.floor(Number(e.target.value) || 0)),
+                          }))
+                        }
+                      />
+                      <span className="ev-hint">{t('orders.pos.spareHint')}</span>
                     </div>
                     {!lump && (
                       <p className="ev-hint">

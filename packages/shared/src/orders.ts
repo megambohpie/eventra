@@ -232,6 +232,8 @@ export const MAX_ORDER_PRICE = 999_999_999_999;
 export const orderItemInputSchema = z.object({
   productId: z.uuid(),
   quantity: z.number().int().min(1).max(100_000),
+  /** Cadangan: unit tambahan tanpa harga untuk kerusakan mendadak; ikut mengunci stok dan dikirim. */
+  spareQty: z.number().int().min(0).max(100_000).default(0),
   /** Harga final per unit per hari hasil negosiasi; kosong = harga default produk. Diabaikan pada borongan. */
   unitPrice: z.number().int().min(0).max(MAX_ORDER_PRICE).nullish(),
 });
@@ -312,6 +314,8 @@ export interface OrderItemDto {
   productName: string;
   unitLabel: string;
   quantity: number;
+  /** Cadangan tanpa harga (di luar `quantity`). */
+  spareQty: number;
   /** Harga final per unit per hari (0 pada borongan). 0 dan `pricesHidden` bila pengguna tak berhak melihat harga. */
   unitPrice: number;
   /** Harga default produk saat pesanan dibuat; pembanding negosiasi saja. */

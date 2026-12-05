@@ -33,7 +33,7 @@ interface Plan {
     subtotal: bigint;
     pricingMode: 'LINE' | 'LUMP';
     lumpTotal: bigint | null;
-    items: { productId: string; quantity: number; unitPrice: bigint }[];
+    items: { productId: string; quantity: number; spareQty: number; unitPrice: bigint }[];
   };
   previousEnd: string;
   newEnd: string;
@@ -60,7 +60,7 @@ async function buildPlan(
       subtotal: true,
       pricingMode: true,
       lumpTotal: true,
-      items: { select: { productId: true, quantity: true, unitPrice: true } },
+      items: { select: { productId: true, quantity: true, spareQty: true, unitPrice: true } },
     },
   });
   if (!order) throw new HttpError(404, 'NOT_FOUND', 'Pesanan tidak ditemukan');
@@ -117,7 +117,7 @@ async function buildPlan(
 }
 
 const itemsOf = (p: Plan) =>
-  p.order.items.map((i) => ({ productId: i.productId, quantity: i.quantity }));
+  p.order.items.map((i) => ({ productId: i.productId, quantity: i.quantity + i.spareQty }));
 
 /** Pratinjau perpanjangan: hari tambahan, biaya, dan kecukupan stok pada hari-hari tambahan. */
 export async function previewExtension(

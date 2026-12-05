@@ -71,7 +71,7 @@ function beep(ok: boolean): void {
   navigator.vibrate?.(ok ? 80 : [120, 80, 120]);
 }
 
-/** Pemindai QR di browser ponsel (kamera belakang, BarcodeDetector) dengan input ketik sebagai cadangan. */
+/** Pemindai QR di browser ponsel (kamera belakang, BarcodeDetector; kirim hanya saat tombol Scan ditekan) dengan input ketik sebagai cadangan. */
 export function Scanner({
   open,
   title,
@@ -86,7 +86,8 @@ export function Scanner({
   const busy = useRef(false);
   // Setelah ada hasil (berhasil/gagal) kamera berhenti memproses sampai tombol scan ditekan.
   const hold = useRef(false);
-  const blocked = useRef(new Set<string>());
+  // QR yang sedang terlihat di kamera. Tidak dikirim otomatis: operator menekan tombol Scan.
+  const [candidate, setCandidate] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ ok: boolean; text: string } | null>(null);
   const [manual, setManual] = useState('');
   const [denied, setDenied] = useState(false);
@@ -123,8 +124,6 @@ export function Scanner({
       beep(false);
       setFeedback({ ok: false, text: errorMessage(e) });
       hold.current = true;
-      // Gagal: QR yang sama boleh langsung dicoba lagi setelah tombol Scan ulang.
-      if ('qrToken' in value && value.qrToken) blocked.current.delete(value.qrToken);
     } finally {
       busy.current = false;
     }
@@ -140,7 +139,6 @@ export function Scanner({
     let timer: ReturnType<typeof setInterval> | undefined;
     let cancelled = false;
     hold.current = false;
-    blocked.current.clear();
     let reading = false;
     const Detector = detectorCtor();
     if (!navigator.mediaDevices?.getUserMedia) return;
@@ -182,13 +180,9 @@ export function Scanner({
                 const token = parseTokenRef.current(raw);
                 return token ? [token] : [];
               });
-              // QR yang sudah tidak terlihat boleh dipindai lagi.
-              for (const t of [...blocked.current])
-                if (!tokens.includes(t)) blocked.current.delete(t);
-              const next = tokens.find((t) => !blocked.current.has(t));
-              if (!next || busy.current || hold.current) return;
-              blocked.current.add(next);
-              await submitRef.current({ qrToken: next });
+              if (busy.current || hold.current) return;
+              // Hanya menandai QR yang terlihat; pengiriman menunggu tombol Scan ditekan.
+              setCandidate(tokens[0] ?? null);
             })
             .catch(() => undefined)
             .finally(() => {
@@ -199,6 +193,7 @@ export function Scanner({
       .catch(() => setDenied(true));
     return () => {
       cancelled = true;
+      setCandidate(null);
       if (timer) clearInterval(timer);
       stream?.getTracks().forEach((t) => t.stop());
     };
@@ -208,7 +203,15 @@ export function Scanner({
 
   const rescan = () => {
     setFeedback(null);
+    setCandidate(null);
     hold.current = false;
+  };
+
+  const scanNow = () => {
+    if (!candidate) return;
+    hold.current = true;
+    void submit({ qrToken: candidate });
+    setCandidate(null);
   };
 
   const sendManual = async () => {
@@ -238,6 +241,23 @@ export function Scanner({
           <p className="ev-scanner__feedback" data-ok={feedback.ok} role="status">
             {feedback.text}
           </p>
+        )}
+        {!feedback && !cameraNote && (
+          <>
+            <p className="ev-scanner__feedback" role="status">
+              {candidate
+                ? 'QR terdeteksi. Tekan Scan untuk memproses.'
+                : 'Arahkan kamera ke QR, lalu tekan Scan.'}
+            </p>
+            <Button
+              className="ev-btn--block"
+              icon={mdiQrcodeScan}
+              disabled={!candidate}
+              onClick={scanNow}
+            >
+              Scan
+            </Button>
+          </>
         )}
         {feedback && (
           <Button

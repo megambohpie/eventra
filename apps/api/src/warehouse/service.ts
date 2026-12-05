@@ -290,6 +290,7 @@ export async function toPickListDto(db: Db, p: PickListRow): Promise<PickListDto
         productId: l.productId,
         productName: l.product.name,
         required: l.quantity,
+        spare: l.spareQty,
         picked,
         verified,
         unlimited: l.unlimited,
@@ -740,8 +741,16 @@ export async function createPickListForOrder(
 
   const plans = await planItems(
     tx,
-    order.items.map((i) => ({ productId: i.productId, quantity: i.quantity })),
+    order.items.map((i) => ({ productId: i.productId, quantity: i.quantity + i.spareQty })),
   );
+  // Bagian cadangan per produk fisik (sudah termasuk dalam kebutuhan di atas).
+  const sparePlans = await planItems(
+    tx,
+    order.items
+      .filter((i) => i.spareQty > 0)
+      .map((i) => ({ productId: i.productId, quantity: i.spareQty })),
+  );
+  const spareNeed = requirements(sparePlans, { includeUnlimited: true });
   const unlimitedIds = new Set(
     plans.flatMap((p) => p.components.filter((c) => c.unlimited).map((c) => c.productId)),
   );
@@ -759,6 +768,7 @@ export async function createPickListForOrder(
           ([productId, quantity]) => ({
             productId,
             quantity,
+            spareQty: spareNeed.get(productId) ?? 0,
             unlimited: unlimitedIds.has(productId),
             areaPool: areaPoolIds.has(productId),
           }),

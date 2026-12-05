@@ -88,7 +88,7 @@ const PIC_LOCKED_STATUSES: OrderStatus[] = ['COMPLETED', 'REJECTED', 'CANCELLED'
  * `assetCount` hanya aset berQR; barang tak terbatas dan kelompok per meter (m²) dicantumkan terpisah.
  */
 function orderContents(
-  items: { productId: string; quantity: number }[],
+  items: { productId: string; quantity: number; spareQty: number }[],
   planById: Map<string, { components: PlanComponent[] }>,
 ): { assetCount: number; lines: CalendarOrderLineDto[] } {
   const merged = new Map<string, CalendarOrderLineDto>();
@@ -96,7 +96,7 @@ function orderContents(
     for (const c of planById.get(item.productId)?.components ?? []) {
       const kind = c.areaPool ? 'AREA' : c.unlimited ? 'BULK' : 'ASSET';
       const cur = merged.get(c.productId) ?? { productName: c.productName, quantity: 0, kind };
-      cur.quantity += item.quantity * c.perUnit;
+      cur.quantity += (item.quantity + item.spareQty) * c.perUnit;
       merged.set(c.productId, cur);
     }
   }
@@ -110,8 +110,9 @@ function orderContents(
 export function ordersRouter(db: PrismaClient): Router {
   const router = Router();
 
-  const items = (o: { items: { productId: string; quantity: number }[] }) =>
-    o.items.map((i) => ({ productId: i.productId, quantity: i.quantity }));
+  /** Kebutuhan fisik: jumlah dipesan + cadangan (cadangan ikut mengunci stok). */
+  const items = (o: { items: { productId: string; quantity: number; spareQty: number }[] }) =>
+    o.items.map((i) => ({ productId: i.productId, quantity: i.quantity + i.spareQty }));
 
   /** Boleh melihat nominal harga pesanan; gudang tidak (DTO dikosongkan, `pricesHidden`). */
   const canSeePrices = (req: Request) => hasCapability(currentUser(req).role, 'order.price.read');
@@ -122,7 +123,7 @@ export function ordersRouter(db: PrismaClient): Router {
    */
   async function priceItems(
     tx: Tx,
-    input: { productId: string; quantity: number; unitPrice?: number | null }[],
+    input: { productId: string; quantity: number; spareQty?: number; unitPrice?: number | null }[],
     mode: 'LINE' | 'LUMP' = 'LINE',
   ) {
     await planItems(tx, input, { requireActive: true });
@@ -145,6 +146,7 @@ export function ordersRouter(db: PrismaClient): Router {
       return {
         productId: i.productId,
         quantity: i.quantity,
+        spareQty: i.spareQty ?? 0,
         listPrice,
         unitPrice: mode === 'LUMP' ? 0n : i.unitPrice != null ? BigInt(i.unitPrice) : listPrice,
         unitDeposit: p.deposit,
@@ -360,6 +362,7 @@ export function ordersRouter(db: PrismaClient): Router {
         order.items.map((i) => ({
           productId: i.productId,
           quantity: i.quantity,
+          spareQty: i.spareQty,
           unitPrice: negotiated.get(i.productId) ?? null,
         })),
         order.pricingMode,
@@ -880,7 +883,7 @@ export function ordersRouter(db: PrismaClient): Router {
         for (const item of o.items) {
           for (const c of planById.get(item.productId)?.components ?? []) {
             const cur = units.get(c.productId) ?? { productName: c.productName, quantity: 0 };
-            cur.quantity += c.perUnit * item.quantity;
+            cur.quantity += c.perUnit * (item.quantity + item.spareQty);
             units.set(c.productId, cur);
           }
         }
@@ -942,7 +945,7 @@ export function ordersRouter(db: PrismaClient): Router {
         customerId: true,
         eventLocation: true,
         customer: { select: { name: true } },
-        items: { select: { productId: true, quantity: true } },
+        items: { select: { productId: true, quantity: true, spareQty: true } },
       },
       orderBy: [{ startDate: 'asc' }, { number: 'asc' }],
     });

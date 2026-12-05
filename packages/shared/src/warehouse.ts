@@ -269,6 +269,8 @@ export interface PickLineDto {
   productId: string;
   productName: string;
   required: number;
+  /** Bagian dari `required` yang berupa cadangan (tidak dihargai). */
+  spare: number;
   picked: number;
   verified: number;
   /** Stok tidak terbatas: dibuktikan dengan hitung jumlah (bukan scan QR). */

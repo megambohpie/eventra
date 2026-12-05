@@ -94,13 +94,19 @@ const get = (c: Ctx, token: string, path: string) =>
 /** Nomor pesanan terakhir yang dikeluarkan `dispatched`; wajib disertakan pada laporan insiden. */
 let orderNo = '';
 
-async function dispatched(c: Ctx, productId: string, assets: { qrToken: string }[], qty: number) {
+async function dispatched(
+  c: Ctx,
+  productId: string,
+  assets: { qrToken: string }[],
+  qty: number,
+  spare = 0,
+) {
   const created = await post(c, c.admin, '/orders', {
     customerId: c.customerId,
     startDate: '2027-05-08',
     endDate: '2027-05-09',
     eventLocation: 'Balai Kartini',
-    items: [{ productId, quantity: qty }],
+    items: [{ productId, quantity: qty, spareQty: spare }],
   });
   expect(created.status).toBe(201);
   const id = data<OrderDto>(created).id;
@@ -118,7 +124,7 @@ async function dispatched(c: Ctx, productId: string, assets: { qrToken: string }
   }
   const pick = data<PickListDto>(await post(c, c.warehouse, '/pick-lists', { orderId: id }));
   for (const action of ['PICK', 'VERIFY']) {
-    for (const a of assets.slice(0, qty)) {
+    for (const a of assets.slice(0, qty + spare)) {
       const res = await post(c, c.warehouse, `/pick-lists/${pick.id}/scan`, {
         action,
         qrToken: a.qrToken,
@@ -158,6 +164,53 @@ async function report(c: Ctx, qrToken: string, photos = 3, token = c.field) {
 describe('Fase 05 — insiden, servis, aset pengganti', () => {
   beforeEach(resetDb);
   afterAll(() => db.$disconnect());
+
+  it('cadangan: ikut mengunci stok dan pick list, tidak dihargai, menggantikan aset rusak tanpa tugas penggantian', async () => {
+    const c = await setup();
+    const { product, assets } = await seedProduct('Panel', 4);
+    // Pesan 2 + cadangan 1 = 3 unit fisik dari stok 4.
+    const { orderId, pickId } = await dispatched(c, product.id, assets, 2, 1);
+    const order = data<OrderDto>(await get(c, c.admin, `/orders/${orderId}`));
+    expect(order.items[0]).toMatchObject({ quantity: 2, spareQty: 1 });
+    // Harga hanya untuk 2 unit (2 hari); cadangan gratis.
+    expect(order.subtotal).toBe((order.items[0]?.unitPrice ?? 0) * 2 * 2);
+    expect(order.items[0]?.components[0]?.required).toBe(3);
+    const pick = data<PickListDto>(await get(c, c.admin, `/pick-lists/${pickId}`));
+    expect(pick.lines[0]).toMatchObject({ required: 3, spare: 1, picked: 3 });
+
+    // Stok 4 dengan 3 terkunci: pesanan lain yang meminta 2 ditolak, 1 lolos.
+    const other = (quantity: number) =>
+      post(c, c.admin, '/orders', {
+        customerId: c.customerId,
+        startDate: '2027-05-08',
+        endDate: '2027-05-09',
+        eventLocation: 'Lain',
+        items: [{ productId: product.id, quantity }],
+      });
+    const draft2 = data<OrderDto>(await other(2));
+    expect((await post(c, c.admin, `/orders/${draft2.id}/submit`)).status).toBe(409);
+    const draft1 = data<OrderDto>(await other(1));
+    expect((await post(c, c.admin, `/orders/${draft1.id}/submit`)).status).toBe(200);
+
+    // Aset pertama rusak: cadangan dipakai, tanpa tugas penggantian gudang.
+    const first = await report(c, assets[0]?.qrToken ?? '');
+    expect((await post(c, c.field, `/incidents/${first}/submit`)).status).toBe(200);
+    const used = await post(c, c.admin, `/incidents/${first}/review`, { decision: 'USE_SPARE' });
+    expect(used.status).toBe(200);
+    expect(data<IncidentDto>(used)).toMatchObject({ status: 'REPLACED', decision: 'USE_SPARE' });
+    expect(data<IncidentDto>(used).replacement).toBeNull();
+    expect(await db.replacementTask.count()).toBe(0);
+
+    // Cadangan hanya 1: kerusakan kedua harus lewat penggantian dari gudang.
+    const second = await report(c, assets[1]?.qrToken ?? '');
+    expect((await post(c, c.field, `/incidents/${second}/submit`)).status).toBe(200);
+    const again = await post(c, c.admin, `/incidents/${second}/review`, { decision: 'USE_SPARE' });
+    expect(again.status).toBe(409);
+    expect(errorCode(again)).toBe('SPARE_EXHAUSTED');
+    expect(
+      (await post(c, c.admin, `/incidents/${second}/review`, { decision: 'REPLACE' })).status,
+    ).toBe(200);
+  });
 
   it('RBAC: owner membaca, gudang tidak melapor, PIC lapangan hanya yang ditugaskan', async () => {
     const c = await setup();

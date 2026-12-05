@@ -389,6 +389,7 @@ export const id: Messages<typeof en> = {
     needProduct: 'Buat minimal satu produk terlebih dahulu.',
   },
   orders: {
+    spareNote: 'Termasuk {{count}} cadangan (tanpa harga)',
     approve: {
       title: 'Setujui pesanan',
       hint: 'Setelah disetujui, pesanan langsung masuk gudang dan barang dapat diproses sampai keluar.',
@@ -512,6 +513,8 @@ export const id: Messages<typeof en> = {
       duration: 'Durasi sewa',
       totalUnits: 'Jumlah unit',
       lineFormula: '{{price}} × {{qty}} unit × {{days}}',
+      spare: 'Cadangan',
+      spareHint: 'Unit tambahan dikirim tanpa biaya untuk kerusakan mendadak. Tetap mengunci stok.',
       estimateHint: 'Perkiraan; harga akhir dihitung ulang server saat disimpan.',
       notDraft: 'Hanya pesanan berstatus draft yang dapat diubah.',
     },
@@ -701,6 +704,7 @@ export const id: Messages<typeof en> = {
       lines: 'Aset yang dibutuhkan',
       product: 'Produk',
       required: 'Dibutuhkan',
+      spareNote: 'Termasuk {{count}} cadangan (tidak dihargai)',
       picked: 'Dipilih',
       verified: 'Terverifikasi',
       items: 'Aset pada pick list',
@@ -903,11 +907,14 @@ export const id: Messages<typeof en> = {
       TECHNICIAN: 'Kirim teknisi',
       REJECT: 'Tolak',
       REPLACE: 'Setujui penggantian',
+      USE_SPARE: 'Pakai cadangan',
     },
     decisionHints: {
       GUIDANCE: 'Beri PIC lapangan petunjuk untuk memperbaiki aset di lokasi.',
       TECHNICIAN: 'Teknisi datang ke lokasi. Tiket servis dibuat untuk kunjungan tersebut.',
       REJECT: 'Laporan tidak valid. Aset kembali ke status dan kondisi sebelumnya.',
+      USE_SPARE:
+        'Unit cadangan yang sudah ada di lokasi menggantikan aset rusak. Tanpa perjalanan gudang; aset rusak ikut kembali bersama pesanan dan dicatat sebagai temuan.',
       REPLACE:
         'Tugas penggantian dibuat. Gudang memilih dan memindai aset pengganti, lalu PIC lapangan memindainya saat diterima.',
     },
@@ -1337,6 +1344,7 @@ export const id: Messages<typeof en> = {
     REFUND_TOO_LARGE: 'Pengembalian harus lebih kecil dari uang yang diterima',
     ORDER_NOT_CANCELLED: 'Pengembalian hanya untuk pesanan yang batal',
     PAYMENT_HAS_REFUND: 'Sebagian uang pembayaran ini sudah dikembalikan',
+    SPARE_EXHAUSTED: 'Cadangan produk ini sudah habis; setujui penggantian dari gudang',
     TRANSFER_SAME_ORDER: 'Pesanan asal dan tujuan harus berbeda',
     TRANSFER_ORDER_STATE: 'Kedua pesanan harus berstatus dikonfirmasi, terjadwal, atau berjalan',
     TRANSFER_SCHEDULE_OVERLAP: 'Sewa asal harus berakhir sebelum sewa tujuan mulai',

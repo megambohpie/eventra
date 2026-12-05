@@ -120,6 +120,7 @@ export async function toOrderDto(db: Db, o: OrderRow, showPrices: boolean): Prom
         productName: plan?.productName ?? '',
         unitLabel: plan?.unitLabel ?? '',
         quantity: i.quantity,
+        spareQty: i.spareQty,
         unitPrice,
         listPrice: showPrices ? Number(i.listPrice) : 0,
         unitDeposit,
@@ -129,7 +130,7 @@ export async function toOrderDto(db: Db, o: OrderRow, showPrices: boolean): Prom
           productId: c.productId,
           productName: c.productName,
           perUnit: c.perUnit,
-          required: c.perUnit * i.quantity,
+          required: c.perUnit * (i.quantity + i.spareQty),
         })),
       };
     }),

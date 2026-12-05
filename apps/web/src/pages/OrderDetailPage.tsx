@@ -284,6 +284,11 @@ export function OrderDetailPage() {
                   <td>{item.productName}</td>
                   <td>
                     {item.quantity} {item.unitLabel}
+                    {item.spareQty > 0 && (
+                      <span className="ev-table__hint ev-table__hint--block">
+                        {t('orders.spareNote', { count: item.spareQty })}
+                      </span>
+                    )}
                   </td>
                   {showLinePrices && <td>{formatRupiah(item.unitPrice)}</td>}
                   {showLinePrices && <td>{formatRupiah(item.lineTotal)}</td>}

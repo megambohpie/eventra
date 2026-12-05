@@ -737,6 +737,50 @@ export function incidentsRouter(db: PrismaClient): Router {
           `Laporan ${incident.number} ditolak`,
           incident.assetConditionBefore ?? 'GOOD',
         );
+      } else if (input.decision === 'USE_SPARE') {
+        if (!['IN_PROGRESS', 'ISSUE'].includes(orderStatus)) {
+          throw new HttpError(
+            409,
+            'INVALID_ORDER_STATE',
+            'Cadangan hanya dipakai untuk pesanan yang sedang berjalan',
+          );
+        }
+        const pick = await tx.pickList.findUniqueOrThrow({ where: { id: head.pickListId } });
+        if (pick.status !== 'DISPATCHED' && pick.status !== 'RETURN_ISSUE') {
+          throw new HttpError(
+            409,
+            'PICK_LIST_CLOSED',
+            'Barang pesanan ini sudah selesai dikembalikan',
+          );
+        }
+        // Sisa cadangan produk ini = cadangan pada pick list dikurangi insiden lain yang sudah memakainya.
+        const line = await tx.pickListLine.findUnique({
+          where: {
+            pickListId_productId: {
+              pickListId: head.pickListId,
+              productId: incident.asset.productId,
+            },
+          },
+        });
+        const used = await tx.incident.count({
+          where: {
+            pickListId: head.pickListId,
+            decision: 'USE_SPARE',
+            asset: { productId: incident.asset.productId },
+          },
+        });
+        if (!line || used >= line.spareQty) {
+          throw new HttpError(
+            409,
+            'SPARE_EXHAUSTED',
+            'Tidak ada cadangan tersisa untuk produk ini; pilih penggantian dari gudang',
+          );
+        }
+        await releaseOnSiteTickets(tx, incident.assetId, 'Diganti dengan barang cadangan');
+        // Aset rusak tetap tercatat di pesanan (kembali ke gudang saat retur); cadangan menutup kebutuhan.
+        to = 'REPLACED';
+        await tx.incident.update({ where: { id }, data: { ...base, status: to } });
+        detail = { spareUsed: used + 1, spareTotal: line.spareQty };
       } else {
         if (!['IN_PROGRESS', 'ISSUE'].includes(orderStatus)) {
           throw new HttpError(

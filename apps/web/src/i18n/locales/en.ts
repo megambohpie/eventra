@@ -386,6 +386,7 @@ export const en = {
     needProduct: 'Create at least one product first.',
   },
   orders: {
+    spareNote: 'Includes {{count}} spare (free of charge)',
     approve: {
       title: 'Approve order',
       hint: 'Once approved, the order goes straight to the warehouse and can be processed until items go out.',
@@ -509,6 +510,8 @@ export const en = {
       duration: 'Rental duration',
       totalUnits: 'Total units',
       lineFormula: '{{price}} × {{qty}} unit(s) × {{days}}',
+      spare: 'Spare',
+      spareHint: 'Extra units sent free of charge for sudden damage. They still reserve stock.',
       estimateHint: 'Estimate; the server recalculates the final price on save.',
       notDraft: 'Only draft orders can be edited.',
     },
@@ -693,6 +696,7 @@ export const en = {
       lines: 'Required assets',
       product: 'Product',
       required: 'Required',
+      spareNote: 'Includes {{count}} spare (not priced)',
       picked: 'Picked',
       verified: 'Verified',
       items: 'Assets in this pick list',
@@ -896,11 +900,14 @@ export const en = {
       TECHNICIAN: 'Send technician',
       REJECT: 'Reject',
       REPLACE: 'Approve replacement',
+      USE_SPARE: 'Use spare unit',
     },
     decisionHints: {
       GUIDANCE: 'Give the field PIC instructions to fix the asset on site.',
       TECHNICIAN: 'A technician visits the site. A service ticket is created for the visit.',
       REJECT: 'The report is not valid. The asset returns to its previous status and condition.',
+      USE_SPARE:
+        'A spare unit already on site covers the broken asset. No warehouse trip; the broken asset comes back with the order and is recorded as a finding.',
       REPLACE:
         'A replacement task is created. The warehouse selects and scans a replacement asset, then the field PIC scans it on receipt.',
     },
@@ -1330,6 +1337,8 @@ export const en = {
     REFUND_TOO_LARGE: 'The refund must be less than the money received',
     ORDER_NOT_CANCELLED: 'Refunds are only for cancelled orders',
     PAYMENT_HAS_REFUND: 'Part of this payment has already been refunded',
+    SPARE_EXHAUSTED:
+      'No spare left for this product; approve a replacement from the warehouse instead',
     TRANSFER_SAME_ORDER: 'Origin and target must be different orders',
     TRANSFER_ORDER_STATE: 'Both orders must be confirmed, scheduled, or in progress',
     TRANSFER_SCHEDULE_OVERLAP: 'The origin rental must end before the target rental starts',

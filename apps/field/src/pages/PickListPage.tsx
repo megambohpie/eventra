@@ -157,6 +157,12 @@ export function PickListPage() {
             <Muted>
               Perlu {line.required} · dipilih {line.picked} · terverifikasi {line.verified}
             </Muted>
+            {line.spare > 0 && (
+              <Muted>
+                Termasuk {line.spare} cadangan (tidak dihargai; dipakai bila ada barang rusak
+                mendadak)
+              </Muted>
+            )}
           </Card>
         ))}
       </Section>

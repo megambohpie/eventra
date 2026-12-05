@@ -17,6 +17,7 @@
 | 08 | Done | Hardening dan rilis |
 | 09 | Done | UX pesanan: POS dan kalender depan |
 | 10 | Done | Transfer antar-event dan tagihan kerusakan |
+| 11 | Done | Barang cadangan |
 
 ## Definition of Ready untuk Setiap Item
 
@@ -213,6 +214,17 @@ Referensi: PRD §7 "Transfer antar-event" dan "Temuan kerusakan dan tagihan keru
 - [x] 10.8 (selesai 4 Des 2026: semua skenario tercakup di transfers.test.ts 21 + damage.test.ts 6; 5 test tanggal kedaluwarsa di orders.test.ts diganti tanggal 2030 dan regex nomor ORD memakai tahun bebas; impor tak terpakai di routes/incidents.ts dihapus. Terverifikasi: lint, format:check, typecheck, seluruh test 212 API/47 web/10 field/42 shared/8 api-client, build web+field. Typecheck/build API via pnpm terhalang EPERM prisma generate karena server dev mengunci DLL; tsc API dijalankan langsung dan bersih. Belum ada uji manual di browser/perangkat.) Test: kasus 20 m (sebagian dari asal + sisa gudang), kasus 30 m (sebagian ke tujuan + sisa pulang), kekurangan di asal, barang rusak + pengganti, temuan ditagih/tidak, tujuan tidak kena biaya. Lint, typecheck, test hijau.
 
 **Selesai bila:** kedua contoh transfer berjalan sampai selesai tanpa stok gudang berubah untuk bagian yang dipindah langsung, dan tagihan kerusakan hanya terbit atas keputusan admin.
+
+## Fase 11 — Barang Cadangan (permintaan owner, 4 Des 2026)
+
+Tujuan: pesan 10, dikirim 11/12. Unit cadangan **tidak dihargai** dan dipakai bila ada barang rusak mendadak di lokasi tanpa menunggu kiriman gudang.
+
+Keputusan owner: admin mengisi jumlah cadangan **per baris pesanan**; cadangan **mengunci stok** (pesanan ditolak bila stok tak cukup untuk jumlah + cadangan); saat rusak, cadangan **menggantikan di tempat tanpa tugas penggantian gudang**; berlaku untuk **semua jenis barang** (aset QR, per meter, hitungan).
+
+- [x] 11.1 Data dan alur pesanan: `order_items.spare_qty` dan `pick_list_lines.spare_qty` (migrasi `20261204140000_spare_units`, CHECK ≥ 0). Harga, deposit, dan invoice memakai `quantity` saja; ketersediaan, alokasi stok, perpanjangan, kalender, dan pick list memakai jumlah + cadangan (`quantity` baris pick list sudah memuat cadangan, `spareQty` menandai bagian cadangannya). Penyegaran harga saat kuotasi mempertahankan cadangan. Gudang menyiapkan, memverifikasi, dan menerima kembali semua unit termasuk cadangan; cadangan yang tidak kembali = selisih/temuan seperti biasa.
+- [x] 11.2 Pemakaian: keputusan insiden baru `USE_SPARE` (hanya pesanan berjalan dan pick list sudah keluar). Sisa cadangan produk = `spareQty` baris pick list dikurangi insiden `USE_SPARE` lain; habis → `SPARE_EXHAUSTED` (409), arahkan ke penggantian gudang. Insiden menjadi `REPLACED` tanpa tugas penggantian; aset rusak tetap di pesanan, kembali saat retur, dan dicatat sebagai temuan kerusakan (admin memutuskan tagih/tidak). Test: `incidents.test.ts` (cadangan).
+- [x] 11.3 UI: kolom "Cadangan" per produk di POS pesanan (ikut dihitung pada pengecekan stok), keterangan cadangan di detail pesanan dan pick list web, di pick list lapangan, serta pilihan keputusan "Pakai cadangan" di tinjau insiden. i18n id/en dan label aplikasi lapangan.
+- [x] 11.4 Verifikasi (5 Des 2026): lint, format:check, typecheck semua paket (API via tsc langsung karena prisma generate terkunci server dev), build web+field, test API 213 (3 test transfer sempat timeout saat suite paralel, lulus 21/21 bila dijalankan sendiri). Belum uji manual di browser/perangkat. **Batasan:** barang hitungan (stok tak terbatas) tidak punya insiden per aset, sehingga cadangannya hanya terlihat sebagai jumlah dikemas; transfer antar-event membawa cadangan sebagai bagian dari jumlah pick list; dokumen PDF belum menandai cadangan.
 
 ## Backlog Setelah MVP
 

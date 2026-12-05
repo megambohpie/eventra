@@ -541,6 +541,8 @@ model OrderItem {
   // Snapshot harga default produk saat pesanan dibuat; hanya pembanding negosiasi.
   listPrice   BigInt @default(0) @map("list_price")
   unitDeposit BigInt @default(0) @map("unit_deposit")
+  // Cadangan: unit tambahan dikirim tanpa dihargai (untuk kerusakan mendadak). Ikut mengunci stok.
+  spareQty    Int    @default(0) @map("spare_qty")
 
   order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
   product Product @relation(fields: [productId], references: [id])
@@ -727,6 +729,8 @@ model PickListLine {
   areaPool    Boolean @default(false) @map("area_pool")
   // Aksesori tambahan (include) yang ditambahkan gudang di luar kebutuhan pesanan (quantity 0).
   extra       Boolean @default(false)
+  // Bagian dari quantity yang berupa cadangan (tidak dihargai); quantity sudah memuatnya.
+  spareQty    Int     @default(0) @map("spare_qty")
 
   pickList PickList @relation(fields: [pickListId], references: [id], onDelete: Cascade)
   product  Product  @relation(fields: [productId], references: [id])
@@ -894,6 +898,7 @@ enum IncidentDecision {
   TECHNICIAN
   REJECT
   REPLACE
+  USE_SPARE
 }
 
 enum ServiceTicketStatus {

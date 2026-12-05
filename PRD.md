@@ -261,6 +261,7 @@ Jika PIC lapangan bukan pengguna internal, admin wajib memasukkan nama, nomor te
 | FR-26 | Transfer wajib dicek di lokasi asal (PIC lapangan; scan/hitung, kondisi, foto; tanda tangan pelanggan asal) lalu diterima dan dicek di lokasi tujuan (tanda tangan pelanggan tujuan); jumlah yang diterima harus sama dengan yang dikunci di lokasi asal. | Must |
 | FR-27 | Kekurangan pada cek di lokasi asal menjadi tanggung jawab pesanan asal; barang rusak tetap dikirim ke tujuan, ditandai asalnya, dan tujuan disusuli pengganti dari gudang tanpa tanggungan kerusakan. | Must |
 | FR-28 | Sistem mencatat temuan kerusakan/kehilangan saat retur; admin memutuskan menagih (nominal kesepakatan, invoice `DAMAGE` terpisah) atau tidak menagih (alasan wajib), tercatat di audit. | Must |
+| FR-29 | Admin dapat menambahkan barang cadangan per baris pesanan (mis. pesan 10, kirim 12): cadangan tidak dihargai, mengunci stok, dikirim dan dikembalikan bersama pesanan, serta dapat menggantikan aset rusak di lokasi tanpa tugas penggantian gudang selama cadangan tersisa. | Should |
 
 ## 9. Data Inti
 

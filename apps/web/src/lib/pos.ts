@@ -90,3 +90,10 @@ export function cartTotals(
     areaM2: Math.round(area * 100) / 100,
   };
 }
+
+/** Kebutuhan fisik keranjang: jumlah dipesan + cadangan (cadangan ikut mengunci stok). */
+export function withSpare(cart: Cart, spare: Cart): Cart {
+  const next: Cart = {};
+  for (const [id, qty] of Object.entries(cart)) next[id] = qty + (spare[id] ?? 0);
+  return next;
+}

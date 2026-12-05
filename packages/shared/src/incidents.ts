@@ -53,7 +53,14 @@ export const REVIEWABLE_INCIDENT_STATUSES: readonly IncidentStatus[] = [
   'TECHNICIAN_ASSIGNED',
 ];
 
-export const INCIDENT_DECISIONS = ['GUIDANCE', 'TECHNICIAN', 'REJECT', 'REPLACE'] as const;
+export const INCIDENT_DECISIONS = [
+  'GUIDANCE',
+  'TECHNICIAN',
+  'REJECT',
+  'REPLACE',
+  /** Barang cadangan yang sudah ada di lokasi menggantikan aset rusak (tanpa tugas penggantian gudang). */
+  'USE_SPARE',
+] as const;
 export type IncidentDecision = (typeof INCIDENT_DECISIONS)[number];
 
 export const SERVICE_TICKET_STATUSES = ['OPEN', 'IN_PROGRESS', 'COMPLETED', 'CANCELLED'] as const;

@@ -96,6 +96,7 @@ export const DECISION_LABEL: Record<IncidentDecision, string> = {
   TECHNICIAN: 'Kirim teknisi',
   REJECT: 'Ditolak',
   REPLACE: 'Penggantian aset',
+  USE_SPARE: 'Dipakai barang cadangan',
 };
 
 export const REPLACEMENT_STATUS_LABEL: Record<ReplacementStatus, string> = {

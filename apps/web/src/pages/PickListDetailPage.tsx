@@ -248,7 +248,14 @@ function Detail({ pick, canWrite, canSign, reload }: DetailProps) {
                       </span>
                     )}
                   </td>
-                  <td>{l.areaPool ? `${l.required} m²` : l.required}</td>
+                  <td>
+                    {l.areaPool ? `${l.required} m²` : l.required}
+                    {l.spare > 0 && (
+                      <span className="ev-table__hint ev-table__hint--block">
+                        {t('warehouse.detail.spareNote', { count: l.spare })}
+                      </span>
+                    )}
+                  </td>
                   <td>{l.areaPool ? `${Number(l.picked.toFixed(2))} m²` : l.picked}</td>
                   <td>{l.areaPool ? `${Number(l.verified.toFixed(2))} m²` : l.verified}</td>
                   <td className="ev-progress-cell">
