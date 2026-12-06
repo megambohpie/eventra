@@ -33,7 +33,7 @@ export interface Task {
   priority: number;
   /** Path halaman tujuan. */
   to: string;
-  /** Waktu acuan (ISO) untuk pengurutan sekunder. */
+  /** Tenggat/waktu acuan (ISO): yang lebih awal (termasuk yang sudah lewat) tampil lebih atas. */
   at: string;
 }
 
@@ -78,7 +78,8 @@ export function buildTasks(role: Role, data: Partial<TaskSources>): Task[] {
         title: `${p.number} · ${p.customerName}`,
         subtitle: `${p.orderNumber} · ${p.eventLocation}`,
         to: `/pick-lists/${p.id}`,
-        at: p.startDate,
+        // Persiapan/keluar gudang jatuh tempo di tanggal mulai; pengembalian di tanggal selesai.
+        at: p.status === 'DISPATCHED' || p.status === 'RETURN_ISSUE' ? p.endDate : p.startDate,
       };
       if (p.status === 'OPEN') {
         // Bedakan: belum disiapkan, sedang memilih aset, atau semua terpilih dan perlu verifikasi akhir.
@@ -196,7 +197,26 @@ export function buildTasks(role: Role, data: Partial<TaskSources>): Task[] {
     });
   }
 
-  return tasks.sort((a, b) => b.priority - a.priority || a.at.localeCompare(b.at));
+  return tasks.sort(compareTasks);
+}
+
+/** Prioritas dari sini ke atas dianggap mendesak (selisih retur, insiden/pengganti genting). */
+const URGENT_PRIORITY = 70;
+
+/**
+ * Urutan daftar tugas: yang mendesak dulu; selebihnya menurut tenggat terdekat (yang sudah lewat
+ * paling atas), lalu prioritas. Tenggat sama → nomor/judul agar urutan stabil.
+ */
+export function compareTasks(a: Task, b: Task): number {
+  const urgentA = a.priority >= URGENT_PRIORITY ? 1 : 0;
+  const urgentB = b.priority >= URGENT_PRIORITY ? 1 : 0;
+  return (
+    urgentB - urgentA ||
+    (urgentA ? b.priority - a.priority : 0) ||
+    a.at.localeCompare(b.at) ||
+    b.priority - a.priority ||
+    a.title.localeCompare(b.title)
+  );
 }
 
 /** Menu/aksi yang tampil bagi peran ini; dipakai untuk tab dan tombol. */

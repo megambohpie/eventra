@@ -27,6 +27,7 @@ import {
   type CalendarDayDetailDto,
   type CalendarDayDto,
   type CalendarOrderDto,
+  type CalendarTransferDto,
   type CalendarOrderLineDto,
   CALENDAR_HIDDEN_STATUSES,
   type CalendarMovementDto,
@@ -55,6 +56,7 @@ import {
   recordOrderRefund,
   recordPayment,
 } from '../finance/service';
+import { transferFlagsFor } from '../transfers/service';
 import { createPickListForOrder } from '../warehouse/service';
 import {
   claimTransition,
@@ -193,8 +195,15 @@ export function ordersRouter(db: PrismaClient): Router {
       }),
       db.order.count({ where }),
     ]);
+    const flags = await transferFlagsFor(
+      db,
+      rows.map((r) => r.id),
+    );
     const data: Page<OrderSummaryDto> = {
-      items: rows.map((r) => toSummaryDto(r, canSeePrices(req))),
+      items: rows.map((r) => ({
+        ...toSummaryDto(r, canSeePrices(req)),
+        transfer: flags.get(r.id) ?? null,
+      })),
       total,
       page: q.page,
       pageSize: q.pageSize,
@@ -958,6 +967,47 @@ export function ordersRouter(db: PrismaClient): Router {
       })),
     );
     const planById = new Map(plans.map((p) => [p.productId, p]));
+    const orderIds = orders.map((o) => o.id);
+    const transferRows = await db.eventTransfer.findMany({
+      where: {
+        status: { not: 'CANCELLED' },
+        OR: [{ fromOrderId: { in: orderIds } }, { toOrderId: { in: orderIds } }],
+      },
+      select: {
+        number: true,
+        status: true,
+        fromOrderId: true,
+        toOrderId: true,
+        fromOrder: { select: { number: true } },
+        toOrder: { select: { number: true } },
+        lines: { select: { quantity: true, product: { select: { name: true } } } },
+      },
+      orderBy: { number: 'asc' },
+    });
+    const transfersOf = (orderId: string): CalendarTransferDto[] =>
+      transferRows.flatMap((tr) => {
+        const lines = tr.lines.map((l) => ({ productName: l.product.name, quantity: l.quantity }));
+        const rows: CalendarTransferDto[] = [];
+        if (tr.toOrderId === orderId) {
+          rows.push({
+            number: tr.number,
+            direction: 'IN',
+            orderNumber: tr.fromOrder.number,
+            status: tr.status,
+            lines,
+          });
+        }
+        if (tr.fromOrderId === orderId) {
+          rows.push({
+            number: tr.number,
+            direction: 'OUT',
+            orderNumber: tr.toOrder.number,
+            status: tr.status,
+            lines,
+          });
+        }
+        return rows;
+      });
     const data: CalendarOrderDto[] = orders.map((o) => ({
       orderId: o.id,
       orderNumber: o.number,
@@ -968,6 +1018,7 @@ export function ordersRouter(db: PrismaClient): Router {
       startDate: isoDate(o.startDate),
       endDate: isoDate(o.endDate),
       ...orderContents(o.items, planById),
+      transfers: transfersOf(o.id),
     }));
     res.json({ data });
   });

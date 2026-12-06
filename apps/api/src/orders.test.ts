@@ -881,6 +881,7 @@ describe('Fase 03 — paket, ketersediaan, pesanan', () => {
       .set(auth(admin));
     const orders = (blocks.body as { data: CalendarOrderDto[] }).data;
     expect(orders.map((o) => o.orderId)).toContain(a);
+    expect(orders.every((o) => Array.isArray(o.transfers))).toBe(true);
     expect(orders.find((o) => o.orderId === a)).toMatchObject({
       customerName: 'PT Acara Megah',
       customerId: expect.any(String) as string,

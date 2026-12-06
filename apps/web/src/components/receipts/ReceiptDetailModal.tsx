@@ -1,15 +1,15 @@
 import { useState } from 'react';
 import { mdiCancel, mdiCheckCircle, mdiFileDocumentOutline, mdiPencil } from '@mdi/js';
 import { useTranslation } from 'react-i18next';
-import { cancelReceipt, getAssetLabelsPdf, getReceipt, receiveReceipt } from '@eventra/api-client';
-import { MAX_LABELS, type ReceiptDto } from '@eventra/shared';
+import { cancelReceipt, getReceipt, receiveReceipt } from '@eventra/api-client';
+import { type ReceiptDto } from '@eventra/shared';
 import { api } from '@/api';
+import { LabelPrintDialog, type LabelAsset } from '@/components/assets/LabelPrintDialog';
 import { Button } from '@/components/ui/Button';
 import { ConfirmModal } from '@/components/ui/ConfirmModal';
 import { Loading } from '@/components/ui/Loading';
 import { Modal } from '@/components/ui/Modal';
 import { useResource } from '@/hooks/useResource';
-import { downloadBlob, timestampedFilename } from '@/lib/download';
 import { formatDate, formatDateTime, formatRupiah } from '@/lib/format';
 import { notify } from '@/lib/notifications';
 import { ReceiptStatusBadge } from './ReceiptStatusBadge';
@@ -36,6 +36,7 @@ export function ReceiptDetailModal({
   const { t } = useTranslation();
   const { data, loading, reload } = useResource(() => getReceipt(api, receiptId), receiptId);
   const [confirm, setConfirm] = useState<Confirm>(null);
+  const [printing, setPrinting] = useState<LabelAsset[] | null>(null);
 
   const receive = async () => {
     try {
@@ -61,23 +62,6 @@ export function ReceiptDetailModal({
     }
   };
 
-  /** Label dicetak per 100 aset (batas API); beberapa PDF bila penerimaan lebih besar. */
-  const printLabels = async () => {
-    const ids = data?.assetIds ?? [];
-    try {
-      for (let i = 0; i < ids.length; i += MAX_LABELS) {
-        const blob = await getAssetLabelsPdf(api, ids.slice(i, i + MAX_LABELS));
-        downloadBlob(
-          blob,
-          timestampedFilename(`${data?.number ?? 'receipt'}-labels-${i / MAX_LABELS + 1}`, 'pdf'),
-        );
-      }
-      notify('success', t('receipts.labelsDownloaded'));
-    } catch {
-      /* error sudah tampil sebagai notifikasi */
-    }
-  };
-
   const r = data;
   const info: [string, string][] = r
     ? [
@@ -97,6 +81,11 @@ export function ReceiptDetailModal({
 
   return (
     <>
+      <LabelPrintDialog
+        assets={printing}
+        baseName={`${r?.number ?? 'receipt'}-label-qr`}
+        onClose={() => setPrinting(null)}
+      />
       <Modal open title={r?.number ?? t('receipts.title')} onClose={onClose} wide>
         {loading && !r ? (
           <Loading />
@@ -155,7 +144,18 @@ export function ReceiptDetailModal({
               )}
               <div className="modal-action">
                 {r.status === 'RECEIVED' && (
-                  <Button variant="secondary" icon={mdiFileDocumentOutline} onClick={printLabels}>
+                  <Button
+                    variant="secondary"
+                    icon={mdiFileDocumentOutline}
+                    onClick={() =>
+                      setPrinting(
+                        (data?.assetIds ?? []).map((id, i) => ({
+                          id,
+                          code: data?.assetCodes?.[i] ?? id,
+                        })),
+                      )
+                    }
+                  >
                     {t('receipts.printLabels')}
                   </Button>
                 )}

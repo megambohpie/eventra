@@ -24,6 +24,7 @@ import { HttpError } from '../errors';
 import { parseId } from '../http';
 import { guardedScan, resolveAsset } from '../incidents/scan';
 import { loadTransfer, toTransferDtos, type Tx } from '../transfers/service';
+import { autoCompleteOriginReturn } from '../warehouse/returnComplete';
 import {
   ScanRejected,
   createHandoverDocument,
@@ -124,8 +125,13 @@ export function transferHandoverRouter(db: PrismaClient): Router {
       const input = transferHandoverScanSchema.parse(req.body);
       const user = currentUser(req);
       const method: ScanMethod = input.qrToken ? 'QR' : 'MANUAL';
-      if (!input.qrToken && !hasCapability(user.role, 'scan.manual')) {
-        throw new HttpError(403, 'MANUAL_SCAN_FORBIDDEN', 'Cek barang wajib memindai QR');
+      // Checklist (assetId) boleh bagi semua peran transfer.handover; ketik kode tetap butuh scan.manual.
+      if (input.assetCode && !hasCapability(user.role, 'scan.manual')) {
+        throw new HttpError(
+          403,
+          'MANUAL_SCAN_FORBIDDEN',
+          'Ketik kode aset tidak diizinkan; scan QR atau pakai checklist',
+        );
       }
       const head = await db.eventTransfer.findUnique({
         where: { id },
@@ -280,6 +286,7 @@ export function transferHandoverRouter(db: PrismaClient): Router {
               assetCode: asset.code,
               condition: input.condition,
               damaged,
+              via: input.assetId ? 'CHECKLIST' : (method as string),
               to: transfer.toOrder.number,
             },
           });
@@ -287,6 +294,68 @@ export function transferHandoverRouter(db: PrismaClient): Router {
         },
       );
       res.json({ data: await respond(id) });
+    },
+  );
+
+  /**
+   * Daftar checklist cek di asal: aset pesanan asal yang masih di lokasi dan produknya ada dalam
+   * rencana. Pengesahan tiap aset tetap lewat endpoint scan (aturan jumlah dan status sama).
+   */
+  router.get(
+    '/transfers/:id/handover/candidates',
+    requireCapability('transfer.handover'),
+    async (req, res) => {
+      const id = parseId(req.params.id);
+      const user = currentUser(req);
+      const transfer = await db.eventTransfer.findUnique({
+        where: { id },
+        include: { lines: { include: { product: { select: { stockMode: true } } } } },
+      });
+      if (!transfer) throw new HttpError(404, 'NOT_FOUND', 'Transfer tidak ditemukan');
+      await assertFieldScope(db, user, transfer.fromOrderId);
+      if (transfer.status !== 'PLANNED') {
+        res.json({ data: [] });
+        return;
+      }
+      const items = await db.pickListItem.findMany({
+        where: {
+          status: 'DISPATCHED',
+          pickList: {
+            orderId: transfer.fromOrderId,
+            status: { in: ['DISPATCHED', 'RETURN_ISSUE'] },
+          },
+        },
+        include: {
+          asset: {
+            select: {
+              id: true,
+              code: true,
+              condition: true,
+              status: true,
+              productId: true,
+              product: { select: { name: true, areaPoolId: true } },
+            },
+          },
+        },
+      });
+      const data = items
+        .filter((i) => RETURNABLE_ASSET_STATUSES.includes(i.asset.status))
+        .filter((i) =>
+          transfer.lines.some(
+            (l) =>
+              (l.product.stockMode === 'AREA_POOL' && i.asset.product.areaPoolId === l.productId) ||
+              (l.product.stockMode === 'TRACKED' && l.productId === i.asset.productId),
+          ),
+        )
+        .map((i) => ({
+          assetId: i.asset.id,
+          code: i.asset.code,
+          productId: i.asset.productId,
+          productName: i.asset.product.name,
+          condition: i.asset.condition,
+        }))
+        .sort((a, b) => a.code.localeCompare(b.code));
+      res.json({ data });
     },
   );
 
@@ -415,6 +484,8 @@ export function transferHandoverRouter(db: PrismaClient): Router {
           before: { status: 'PLANNED' },
           after: { status: 'IN_TRANSIT', shortfall: short, note: input.note ?? null },
         });
+        // Seluruh barang pesanan asal sudah dialihkan: tutup pick list asal agar tidak menggantung "di luar gudang".
+        await autoCompleteOriginReturn(tx, req, user, transfer.fromOrderId);
       });
       res.json({ data: await respond(id) });
     },
@@ -479,8 +550,12 @@ export function transferHandoverRouter(db: PrismaClient): Router {
       const input = transferReceiveScanSchema.parse(req.body);
       const user = currentUser(req);
       const method: ScanMethod = input.qrToken ? 'QR' : 'MANUAL';
-      if (!input.qrToken && !hasCapability(user.role, 'scan.manual')) {
-        throw new HttpError(403, 'MANUAL_SCAN_FORBIDDEN', 'Penerimaan wajib memindai QR');
+      if (input.assetCode && !hasCapability(user.role, 'scan.manual')) {
+        throw new HttpError(
+          403,
+          'MANUAL_SCAN_FORBIDDEN',
+          'Ketik kode aset tidak diizinkan; scan QR atau pakai checklist',
+        );
       }
       const head = await db.eventTransfer.findUnique({
         where: { id },
@@ -600,6 +675,7 @@ export function transferHandoverRouter(db: PrismaClient): Router {
               condition: input.condition,
               damaged,
               newlyDamaged,
+              via: input.assetId ? 'CHECKLIST' : (method as string),
               from: transfer.fromOrder.number,
             },
           });

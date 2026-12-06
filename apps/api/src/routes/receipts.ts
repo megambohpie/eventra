@@ -29,7 +29,12 @@ const receiptInclude = {
 
 type ReceiptRow = Prisma.StockReceiptGetPayload<{ include: typeof receiptInclude }>;
 
-function toReceiptDto(r: ReceiptRow, canSeeCost: boolean, assetIds?: string[]): ReceiptDto {
+function toReceiptDto(
+  r: ReceiptRow,
+  canSeeCost: boolean,
+  assetIds?: string[],
+  assetCodes?: string[],
+): ReceiptDto {
   return {
     id: r.id,
     number: r.number,
@@ -56,6 +61,7 @@ function toReceiptDto(r: ReceiptRow, canSeeCost: boolean, assetIds?: string[]): 
       serials: i.serials,
     })),
     ...(assetIds ? { assetIds } : {}),
+    ...(assetCodes ? { assetCodes } : {}),
     createdAt: r.createdAt.toISOString(),
   };
 }
@@ -122,7 +128,7 @@ export function receiptsRouter(db: PrismaClient): Router {
     const receipt = await loadReceipt(id);
     const assets = await db.asset.findMany({
       where: { receiptId: id },
-      select: { id: true },
+      select: { id: true, code: true },
       orderBy: { code: 'asc' },
     });
     res.json({
@@ -130,6 +136,7 @@ export function receiptsRouter(db: PrismaClient): Router {
         receipt,
         canSeeCost(req),
         assets.map((a) => a.id),
+        assets.map((a) => a.code),
       ),
     });
   });

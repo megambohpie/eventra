@@ -297,7 +297,14 @@ describe('Kelompok "per meter": pesan dalam m², gudang bebas memilih ukuran kab
       (d) => d.type === 'RETURN',
     ) as HandoverDocumentDto;
     expect(returnDoc.payload.countedLines).toEqual([
-      { productName: 'Kabel jumper', required: 0, packed: 20, returned: 18, lost: 2 },
+      {
+        productName: 'Kabel jumper',
+        required: 0,
+        extra: true,
+        packed: 20,
+        returned: 18,
+        lost: 2,
+      },
     ]);
     expect((await db.order.findUniqueOrThrow({ where: { id: o.id } })).status).toBe('COMPLETED');
   });

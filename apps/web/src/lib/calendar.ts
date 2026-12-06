@@ -94,3 +94,20 @@ export function customerTones(orders: CalendarOrderDto[]): Map<string, CustomerT
   }
   return tones;
 }
+
+/** Jumlah barang transfer yang datang/pergi pada pesanan, dan apakah ada yang belum diterima. */
+export function transferTotals(order: CalendarOrderDto) {
+  let incoming = 0;
+  let outgoing = 0;
+  let incomingPending = false;
+  for (const tr of order.transfers) {
+    const qty = tr.lines.reduce((n, l) => n + l.quantity, 0);
+    if (tr.direction === 'IN') {
+      incoming += qty;
+      if (tr.status !== 'RECEIVED') incomingPending = true;
+    } else {
+      outgoing += qty;
+    }
+  }
+  return { incoming, outgoing, incomingPending };
+}

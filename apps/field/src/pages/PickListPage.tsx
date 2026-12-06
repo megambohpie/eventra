@@ -21,6 +21,7 @@ import { api } from '@/api';
 import { useAuth } from '@/auth/AuthProvider';
 import { Badge } from '@/components/Badge';
 import { Button } from '@/components/Button';
+import { CountedLines } from '@/components/CountedLines';
 import { PhotoSlot } from '@/components/PhotoSlot';
 import { Scanner, type ScanValue } from '@/components/Scanner';
 import { ScanSummary } from '@/components/ScanSummary';
@@ -43,7 +44,8 @@ import { formatDate, formatDateTime } from '@/lib/format';
 import { CONDITION_LABEL, PICK_ITEM_STATUS_LABEL, PICK_LIST_STATUS_LABEL } from '@/lib/labels';
 import { notify } from '@/lib/notifications';
 
-type Mode = 'PICK' | 'VERIFY' | 'RETURN' | null;
+/** EXTRA = pilih aksesori tambahan (include) di luar kebutuhan pesanan. */
+type Mode = 'PICK' | 'EXTRA' | 'VERIFY' | 'RETURN' | null;
 
 const CONDITION_OPTIONS = ASSET_CONDITIONS.map((value) => ({
   value,
@@ -91,9 +93,15 @@ export function PickListPage() {
       return `${outcome.item.assetCode} kembali (${CONDITION_LABEL[condition]})`;
     }
     const action = mode === 'VERIFY' ? 'VERIFY' : 'PICK';
-    const outcome = await scanPickList(api, list.id, { action, ...value });
+    const outcome = await scanPickList(api, list.id, {
+      action,
+      ...value,
+      ...(mode === 'EXTRA' ? { extra: true } : {}),
+    });
     setData(outcome.pickList);
-    return `${outcome.item.assetCode} ${action === 'VERIFY' ? 'terverifikasi' : 'dipilih'}`;
+    const label =
+      action === 'VERIFY' ? 'terverifikasi' : mode === 'EXTRA' ? 'aksesori ditambahkan' : 'dipilih';
+    return `${outcome.item.assetCode} ${label}`;
   };
 
   const checkout = async () => {
@@ -151,20 +159,22 @@ export function PickListPage() {
       </Card>
 
       <Section title="Kebutuhan">
-        {list.lines.map((line) => (
-          <Card key={line.productId}>
-            <Strong>{line.productName}</Strong>
-            <Muted>
-              Perlu {line.required} · dipilih {line.picked} · terverifikasi {line.verified}
-            </Muted>
-            {line.spare > 0 && (
+        {list.lines
+          .filter((line) => !line.unlimited)
+          .map((line) => (
+            <Card key={line.productId}>
+              <Strong>{line.productName}</Strong>
               <Muted>
-                Termasuk {line.spare} cadangan (tidak dihargai; dipakai bila ada barang rusak
-                mendadak)
+                Perlu {line.required} · dipilih {line.picked} · terverifikasi {line.verified}
               </Muted>
-            )}
-          </Card>
-        ))}
+              {line.spare > 0 && (
+                <Muted>
+                  Termasuk {line.spare} cadangan (tidak dihargai; dipakai bila ada barang rusak
+                  mendadak)
+                </Muted>
+              )}
+            </Card>
+          ))}
       </Section>
 
       {canScan && outbound && (
@@ -181,6 +191,9 @@ export function PickListPage() {
               Scan pilih aset
             </Button>
           )}
+          <Button className="ev-btn--block" variant="outline" onClick={() => setMode('EXTRA')}>
+            Scan aksesori tambahan
+          </Button>
           {!nothingPicked && (
             <VerifyChecklist list={list} manualAllowed={manualOk} onChanged={setData} />
           )}
@@ -195,6 +208,8 @@ export function PickListPage() {
           )}
         </Section>
       )}
+
+      <CountedLines list={list} canWrite={canScan} onChanged={setData} />
 
       {canScan && list.status === 'VERIFIED' && (
         <Section title="Siap keluar">
@@ -240,7 +255,10 @@ export function PickListPage() {
                 {PICK_ITEM_STATUS_LABEL[item.status]}
               </Badge>
             </div>
-            <Muted>{item.productName}</Muted>
+            <Muted>
+              {item.productName}
+              {item.extra ? ' · aksesori tambahan' : ''}
+            </Muted>
             {item.returnCondition && (
               <Muted>
                 Kembali: {CONDITION_LABEL[item.returnCondition]}
@@ -317,9 +335,11 @@ export function PickListPage() {
             ? 'Verifikasi akhir (QR)'
             : mode === 'RETURN'
               ? `Scan pengembalian · ${CONDITION_LABEL[condition]}`
-              : 'Pilih aset'
+              : mode === 'EXTRA'
+                ? 'Scan aksesori tambahan (di luar pesanan)'
+                : 'Pilih aset'
         }
-        allowManual={mode === 'PICK' || manualOk}
+        allowManual={mode === 'PICK' || mode === 'EXTRA' || manualOk}
         summary={
           mode === 'PICK' || mode === 'VERIFY' ? (
             <ScanSummary lines={list.lines} field={mode === 'PICK' ? 'picked' : 'verified'} />

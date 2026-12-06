@@ -128,19 +128,32 @@ const assetCode = z
   .toUpperCase()
   .regex(/^[A-Z0-9-]{3,40}$/);
 
-/** Aset berQR diserahkan ke tujuan: scan QR (utama) atau kode aset (hanya peran dengan `scan.manual`). */
+/**
+ * Aset berQR diserahkan ke tujuan: scan QR, centang di daftar (`assetId`, untuk semua peran
+ * `transfer.handover`), atau ketik kode aset (hanya peran dengan `scan.manual`).
+ */
 export const transferHandoverScanSchema = z
   .object({
     qrToken: qrToken.optional(),
     assetCode: assetCode.optional(),
+    assetId: z.uuid().optional(),
     condition: z.enum(ASSET_CONDITIONS),
     note,
   })
-  .refine((v) => Boolean(v.qrToken) !== Boolean(v.assetCode), {
+  .refine((v) => [v.qrToken, v.assetCode, v.assetId].filter(Boolean).length === 1, {
     path: ['qrToken'],
-    message: 'Isi tepat satu: token QR atau kode aset',
+    message: 'Isi tepat satu: token QR, kode aset, atau id aset (checklist)',
   });
 export type TransferHandoverScanInput = z.input<typeof transferHandoverScanSchema>;
+
+/** Aset di lokasi asal yang boleh dicentang pada checklist cek di asal. */
+export interface TransferHandoverCandidateDto {
+  assetId: string;
+  code: string;
+  productId: string;
+  productName: string;
+  condition: AssetCondition;
+}
 
 /** Barang tanpa QR (stok tidak terbatas): jumlah total yang diserahkan untuk produk itu (0 = batal). */
 export const transferHandoverCountSchema = z.object({

@@ -68,12 +68,21 @@ export const scanAssetQr = async (c: AxiosInstance, token: string) =>
 /** Gambar QR (PNG) dihasilkan backend; diambil sebagai Blob karena butuh header autentikasi. */
 export const getAssetQrImage = async (c: AxiosInstance, id: string): Promise<Blob> =>
   (await c.get<Blob>(`/assets/${id}/qr.png`, { responseType: 'blob' })).data;
-/** PDF label QR (maks. 100 aset per permintaan). */
-export const getAssetLabelsPdf = async (c: AxiosInstance, ids: string[]): Promise<Blob> =>
+/** PDF label QR (maks. 100 aset per permintaan). `onProgress` menerima 0–1 selama unduhan. */
+export const getAssetLabelsPdf = async (
+  c: AxiosInstance,
+  ids: string[],
+  onProgress?: (fraction: number) => void,
+): Promise<Blob> =>
   (
     await c.get<Blob>('/assets/labels.pdf', {
       params: { ids: ids.join(',') },
       responseType: 'blob',
+      onDownloadProgress: onProgress
+        ? (e) => {
+            if (e.total) onProgress(Math.min(1, e.loaded / e.total));
+          }
+        : undefined,
     })
   ).data;
 

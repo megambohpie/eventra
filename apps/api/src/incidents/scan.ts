@@ -57,12 +57,17 @@ export async function guardedScan<T>(
   }
 }
 
-export async function resolveAsset(tx: Tx, input: { qrToken?: string; assetCode?: string }) {
-  const asset = input.qrToken
-    ? QR_TOKEN_PATTERN.test(input.qrToken)
-      ? await tx.asset.findUnique({ where: { qrToken: input.qrToken } })
-      : null
-    : await tx.asset.findUnique({ where: { code: input.assetCode ?? '' } });
+export async function resolveAsset(
+  tx: Tx,
+  input: { qrToken?: string; assetCode?: string; assetId?: string },
+) {
+  const asset = input.assetId
+    ? await tx.asset.findUnique({ where: { id: input.assetId } })
+    : input.qrToken
+      ? QR_TOKEN_PATTERN.test(input.qrToken)
+        ? await tx.asset.findUnique({ where: { qrToken: input.qrToken } })
+        : null
+      : await tx.asset.findUnique({ where: { code: input.assetCode ?? '' } });
   if (!asset) throw new ScanRejected('SCAN_UNKNOWN_QR', 'QR/kode aset tidak dikenal', null, 404);
   return asset;
 }

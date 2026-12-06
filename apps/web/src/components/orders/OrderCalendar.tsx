@@ -1,7 +1,13 @@
 import { useEffect, useState, type CSSProperties } from 'react';
-import { mdiChevronLeft, mdiChevronRight, mdiPlus } from '@mdi/js';
+import {
+  mdiArrowBottomLeft,
+  mdiArrowTopRight,
+  mdiChevronLeft,
+  mdiChevronRight,
+  mdiPlus,
+} from '@mdi/js';
 import { useTranslation } from 'react-i18next';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { getCalendarOrders } from '@eventra/api-client';
 import type { CalendarOrderDto } from '@eventra/shared';
 import { api } from '@/api';
@@ -12,7 +18,7 @@ import { Icon } from '@/components/ui/Icon';
 import { Loading } from '@/components/ui/Loading';
 import { PageCard, PageHeader } from '@/components/ui/PageCard';
 import { useResource } from '@/hooks/useResource';
-import { customerTones, monthRange, monthWeeks, weekBars } from '@/lib/calendar';
+import { customerTones, monthRange, monthWeeks, transferTotals, weekBars } from '@/lib/calendar';
 
 interface Hovered {
   order: CalendarOrderDto;
@@ -22,11 +28,12 @@ interface Hovered {
 /**
  * Kalender pesanan (halaman depan): tiap pesanan menjadi blok panjang dari tanggal mulai sampai
  * selesai dengan warna per pelanggan; kursor di atas blok memunculkan rincian dan jumlah aset,
- * klik blok = detail pesanan, tombol + pada tanggal = pesanan baru di tanggal itu.
+ * klik blok = detail pesanan, area tanggal yang kosong (atau tombol +) = pesanan baru di tanggal itu.
  */
 export function OrderCalendar() {
   const { t } = useTranslation();
   const { can } = useAuth();
+  const navigate = useNavigate();
   const canWrite = can('order.write');
   const now = new Date();
   const todayKey = now.toISOString().slice(0, 10);
@@ -119,6 +126,12 @@ export function OrderCalendar() {
                   data-today={date === todayKey}
                   data-past={date < todayKey}
                   data-weekend={i >= 5}
+                  data-creatable={canWrite && date >= todayKey}
+                  onClick={
+                    canWrite && date >= todayKey
+                      ? () => navigate(`/orders/new?start=${date}`)
+                      : undefined
+                  }
                 >
                   <span className="ev-calendar__date">{Number(date.slice(8))}</span>
                   {canWrite && date >= todayKey && (
@@ -137,6 +150,7 @@ export function OrderCalendar() {
               ),
             )}
             {weekBars(week, orders.data ?? []).map((bar) => {
+              const tf = transferTotals(bar.order);
               const show = (el: HTMLElement) =>
                 setHovered({ order: bar.order, anchor: el.getBoundingClientRect() });
               return (
@@ -157,6 +171,26 @@ export function OrderCalendar() {
                   onBlur={() => setHovered(null)}
                 >
                   <span className="ev-calendar__bar-name">{bar.order.customerName}</span>
+                  {tf.incoming > 0 && (
+                    <span
+                      className="ev-calendar__bar-tf"
+                      data-pending={tf.incomingPending}
+                      title={t('calendar.transfer.incoming', { count: tf.incoming })}
+                    >
+                      <Icon path={mdiArrowBottomLeft} />
+                      {tf.incoming}
+                    </span>
+                  )}
+                  {tf.outgoing > 0 && (
+                    <span
+                      className="ev-calendar__bar-tf"
+                      data-direction="out"
+                      title={t('calendar.transfer.outgoing', { count: tf.outgoing })}
+                    >
+                      <Icon path={mdiArrowTopRight} />
+                      {tf.outgoing}
+                    </span>
+                  )}
                   {bar.span >= 2 && bar.order.assetCount > 0 && (
                     <span className="ev-calendar__bar-count">
                       {t('calendar.assetCount', { count: bar.order.assetCount })}

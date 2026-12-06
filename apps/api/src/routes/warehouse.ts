@@ -33,22 +33,22 @@ import {
   type ScanOutcomeDto,
 } from '@eventra/shared';
 import { writeAudit } from '../audit';
-import { releaseAllocations } from '../orders/availability';
 import { enforcePickupDeadline } from '../orders/noShow';
 import { currentUser, requireCapability } from '../auth/middleware';
 import { HttpError } from '../errors';
 import { parseId } from '../http';
 import { QR_TOKEN_PATTERN } from '../assets/service';
 import { claimTransition, recordStatus, toSummaryDto as toOrderSummary } from '../orders/service';
-import { recordLateFee } from '../finance/service';
 import { recordFinding } from '../damage/service';
 import { assetBlockers } from '../incidents/service';
 import {
   assertNoPendingTransferOut,
   incomingFor,
   receivedInQty,
+  transferFlagsFor,
   transferredOutQty,
 } from '../transfers/service';
+import { completeReturn, todayWib } from '../warehouse/returnComplete';
 import { buildHandoverPdf, type PdfSignature } from '../warehouse/pdf';
 import {
   ScanRejected,
@@ -155,11 +155,6 @@ export function warehouseRouter(db: PrismaClient): Router {
 
   // ---------- Daftar & pembuatan ----------
 
-  /** Tanggal hari ini (WIB) sebagai tanggal murni UTC 00:00, sebanding dengan `orders.end_date`. */
-  const todayWib = (): Date => {
-    const wib = new Date(Date.now() + 7 * 3_600_000);
-    return new Date(Date.UTC(wib.getUTCFullYear(), wib.getUTCMonth(), wib.getUTCDate()));
-  };
   const tabWhere = (tab: PickListTab): Prisma.PickListWhereInput => {
     const today = todayWib();
     switch (tab) {
@@ -216,8 +211,12 @@ export function warehouseRouter(db: PrismaClient): Router {
       }),
       db.pickList.count({ where }),
     ]);
+    const flags = await transferFlagsFor(
+      db,
+      rows.map((r) => r.orderId),
+    );
     const data: Page<PickListSummaryDto> = {
-      items: rows.map(toSummaryDto),
+      items: rows.map((r) => ({ ...toSummaryDto(r), transfer: flags.get(r.orderId) ?? null })),
       total,
       page: q.page,
       pageSize: q.pageSize,
@@ -1007,152 +1006,14 @@ export function warehouseRouter(db: PrismaClient): Router {
       const id = parseId(req.params.id);
       const input = returnCompleteSchema.parse(req.body ?? {});
       const user = currentUser(req);
-      await db.$transaction(async (tx) => {
-        const orderStatus = await lockPickList(tx, id);
-        const pick = await tx.pickList.findUniqueOrThrow({
-          where: { id },
-          include: {
-            lines: { include: { product: { select: { name: true } } } },
-            items: { where: { status: { in: [...ACTIVE, 'RETURNED'] } }, include: { asset: true } },
-          },
-        });
-        if (pick.status !== 'DISPATCHED' && pick.status !== 'RETURN_ISSUE') {
-          throw new HttpError(
-            409,
-            'PICK_LIST_CLOSED',
-            'Pick list tidak sedang menunggu pengembalian',
-          );
-        }
-        // Barang stok tidak terbatas wajib dihitung saat kembali (0 = semua tidak kembali).
-        // Selisih (dikemas − kembali) hanya dicatat; tidak memblokir dan tidak membuat status ISSUE.
-        await assertNoPendingTransferOut(tx, pick.orderId);
-        const transferredByProduct = await transferredOutQty(tx, pick.orderId);
-        const uncounted = pick.lines.filter((l) => l.unlimited && l.returnedQty === null);
-        if (uncounted.length > 0) {
-          const names = uncounted.map((l) => l.product.name);
-          throw new HttpError(
-            409,
-            'RETURN_COUNT_REQUIRED',
-            `Hitung jumlah kembali dulu: ${names.join(', ')}`,
-            { items: names },
-          );
-        }
-        const lostCounted = pick.lines
-          .map((l) => ({
-            l,
-            lost:
-              (l.packedQty ?? 0) -
-              (l.returnedQty ?? 0) -
-              (transferredByProduct.get(l.productId) ?? 0),
-          }))
-          .filter(({ l, lost }) => l.unlimited && lost > 0)
-          .map(({ l, lost }) => `${l.product.name} −${lost}`);
-        const unresolved = pick.items.filter((i) => i.status === 'DISPATCHED');
-        if (unresolved.length > 0 && !input.acceptMissing) {
-          const codes = unresolved.map((i) => i.asset.code);
-          throw new HttpError(
-            409,
-            'RETURN_INCOMPLETE',
-            `Belum discan kembali: ${codes.join(', ')}`,
-            { items: codes },
-          );
-        }
-        // Selisih: item ditandai MISSING (bukan dihapus) dan asetnya diblokir dari alokasi.
-        for (const item of unresolved) {
-          await tx.pickListItem.update({ where: { id: item.id }, data: { status: 'MISSING' } });
-          if (
-            RETURNABLE_ASSET_STATUSES.includes(item.asset.status) &&
-            item.asset.status !== 'ISSUE_ON_SITE'
-          ) {
-            await moveAsset(
-              tx,
-              item.asset,
-              'ISSUE_ON_SITE',
-              user.id,
-              `Selisih pengembalian (${pick.number})`,
-            );
-          }
-          await recordFinding(tx, {
-            orderId: pick.orderId,
-            pickListId: id,
-            assetId: item.assetId,
-            productId: item.productId,
-            kind: 'MISSING',
-            condition: null,
-            note: input.note ?? null,
-            actorId: user.id,
-          });
-          await tx.scanEvent.create({
-            data: {
-              action: 'RETURN_MISSING',
-              result: 'OK',
-              method: 'MANUAL',
-              pickListId: id,
-              orderId: pick.orderId,
-              assetId: item.assetId,
-              note: input.note ?? null,
-              actorId: user.id,
-            },
-          });
-        }
-        const missing = pick.items.filter((i) => i.status === 'MISSING').length + unresolved.length;
-        const now = new Date();
-        // Pembatalan yang menunggu pengembalian baru berlaku setelah semua barang kembali.
-        const { cancelRequestedAt } = await tx.order.findUniqueOrThrow({
-          where: { id: pick.orderId },
-          select: { cancelRequestedAt: true },
-        });
-        const target = missing > 0 ? 'ISSUE' : cancelRequestedAt ? 'CANCELLED' : 'COMPLETED';
-        await tx.pickList.update({
-          where: { id },
-          data: { status: missing === 0 ? 'RETURNED' : 'RETURN_ISSUE', returnedAt: now },
-        });
-        // Denda keterlambatan (hanya bila Owner mengaktifkannya; tanggal kembali = hari ini WIB).
-        const lateFee = await recordLateFee(tx, {
-          orderId: pick.orderId,
+      await db.$transaction((tx) =>
+        completeReturn(tx, req, {
           pickListId: id,
-          returnedOn: todayWib(),
-          actorId: user.id,
-        });
-        if (orderStatus !== target) {
-          const from = await claimTransition(tx, pick.orderId, ['IN_PROGRESS', 'ISSUE'], target);
-          if (target === 'CANCELLED') await releaseAllocations(tx, pick.orderId, now);
-          await recordStatus(
-            tx,
-            pick.orderId,
-            from,
-            target,
-            user.id,
-            [
-              missing === 0 ? 'Semua aset kembali' : `Selisih ${missing} aset`,
-              target === 'CANCELLED' ? 'pesanan dibatalkan, stok kembali' : null,
-              lostCounted.length > 0 ? `Barang hitung kurang: ${lostCounted.join(', ')}` : null,
-            ]
-              .filter(Boolean)
-              .join('; '),
-          );
-        }
-        const doc = await createHandoverDocument(tx, {
-          pickListId: id,
-          orderId: pick.orderId,
-          type: 'RETURN',
-          actor: user,
+          user,
+          acceptMissing: input.acceptMissing,
           note: input.note ?? null,
-        });
-        await writeAudit(tx, req, {
-          action: 'pick_list.return_complete',
-          entity: 'pick_list',
-          entityId: id,
-          before: { status: pick.status },
-          after: {
-            status: missing === 0 ? 'RETURNED' : 'RETURN_ISSUE',
-            missing,
-            lostCounted,
-            lateFee: lateFee ? { amount: lateFee.amount, daysLate: lateFee.daysLate } : null,
-            document: `${doc.number} v${doc.version}`,
-          },
-        });
-      });
+        }),
+      );
       res.json({ data: await respond(id) });
     },
   );

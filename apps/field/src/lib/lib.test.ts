@@ -171,10 +171,45 @@ describe('tugas saya', () => {
     ];
     const tasks = buildTasks('FIELD_PIC', { transfers });
     expect(tasks.map((t) => [t.key, t.kind])).toEqual([
-      ['tf:2', 'TRANSFER_RECEIVE'],
       ['tf:1', 'TRANSFER_HANDOVER'],
+      ['tf:2', 'TRANSFER_RECEIVE'],
     ]);
     expect(buildTasks('CUSTOMER', { transfers })).toEqual([]);
+  });
+
+  it('urutan: mendesak dulu, lalu tenggat terdekat (yang lewat paling atas)', () => {
+    const tasks = buildTasks('WAREHOUSE', {
+      pickLists: [
+        pickList({ id: 'late', status: 'OPEN', startDate: '2026-12-20', endDate: '2026-12-21' }),
+        pickList({ id: 'soon', status: 'OPEN', startDate: '2026-12-06', endDate: '2026-12-07' }),
+        pickList({
+          id: 'back',
+          status: 'DISPATCHED',
+          startDate: '2026-12-01',
+          endDate: '2026-12-10',
+        }),
+        pickList({
+          id: 'issue',
+          status: 'RETURN_ISSUE',
+          startDate: '2026-12-25',
+          endDate: '2026-12-26',
+        }),
+        pickList({
+          id: 'ready',
+          status: 'VERIFIED',
+          startDate: '2026-12-08',
+          endDate: '2026-12-09',
+        }),
+      ],
+    });
+    // Selisih retur (mendesak) dulu; sisanya menurut tenggat: mulai 6, mulai 8, selesai 10, mulai 20.
+    expect(tasks.map((t) => t.key)).toEqual([
+      'pl:issue',
+      'pl:soon',
+      'pl:ready',
+      'pl:back',
+      'pl:late',
+    ]);
   });
 
   it('sumber data dan akses mengikuti capability', () => {

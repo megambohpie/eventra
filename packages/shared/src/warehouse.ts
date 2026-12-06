@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { ASSET_CONDITIONS, type AssetCondition } from './assets';
-import type { OrderStatus } from './orders';
+import type { OrderStatus, OrderTransferFlagsDto } from './orders';
 import type { AssetStatus, BadgeVariant } from './status';
 
 const optionalText = (max: number) =>
@@ -237,6 +237,8 @@ export interface PickListSummaryDto {
   dispatchedAt: string | null;
   returnedAt: string | null;
   createdAt: string;
+  /** Hanya terisi pada daftar pick list; null bila pesanan tidak punya transfer aktif. */
+  transfer?: OrderTransferFlagsDto | null;
   /** Dokumen serah-terima terbaru per nomor (keluar/kembali). */
   documents: PickListDocumentRefDto[];
 }
@@ -366,7 +368,7 @@ export interface HandoverPayload {
   performedAt: string;
   warehousePic: { id: string; name: string; phone: string | null } | null;
   counterpartPics: { id: string; name: string; phone: string | null; role: string }[];
-  lines: { productName: string; quantity: number }[];
+  lines: { productName: string; quantity: number; extra?: boolean }[];
   /** Kelompok "per meter": luas dipesan vs luas kabinet yang disiapkan (m²). Tidak ada pada dokumen lama. */
   areaLines?: { productName: string; orderedM2: number; packedM2: number }[];
   /**
@@ -380,6 +382,8 @@ export interface HandoverPayload {
     packed: number;
     returned: number | null;
     lost: number | null;
+    /** Aksesori tambahan (include) di luar pesanan. */
+    extra?: boolean;
     /** Jumlah yang diserahkan ke / diterima dari event lain (transfer); tidak dihitung hilang. */
     transferredOut?: number;
     transferredIn?: number;

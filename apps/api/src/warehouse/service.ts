@@ -593,7 +593,7 @@ export async function buildPayload(
         ...outbound,
       };
     })
-    .sort((a, b) => a.assetCode.localeCompare(b.assetCode));
+    .sort((a, b) => Number(a.extra) - Number(b.extra) || a.assetCode.localeCompare(b.assetCode));
   const returned = dispatched.filter((i) => i.status === 'RETURNED').length;
   const transferred = dispatched.filter((i) => i.status === 'TRANSFERRED').length;
   return {
@@ -614,8 +614,10 @@ export async function buildPayload(
       .filter((p) => (PIC_COUNTERPART_ROLES as readonly string[]).includes(p.role))
       .map((p) => ({ id: p.id, name: p.name, phone: p.phone, role: p.role })),
     lines: pick.lines
-      .map((l) => ({ productName: l.product.name, quantity: l.quantity }))
-      .sort((a, b) => a.productName.localeCompare(b.productName)),
+      .map((l) => ({ productName: l.product.name, quantity: l.quantity, extra: l.extra }))
+      .sort(
+        (a, b) => Number(a.extra) - Number(b.extra) || a.productName.localeCompare(b.productName),
+      ),
     areaLines: pick.lines
       .filter((l) => l.areaPool)
       .map((l) => ({
@@ -637,6 +639,7 @@ export async function buildPayload(
         return {
           productName: l.product.name,
           required: l.quantity,
+          extra: l.extra,
           packed,
           returned,
           lost: returned === null ? null : packed - out - returned,
@@ -644,7 +647,9 @@ export async function buildPayload(
           ...(received > 0 ? { transferredIn: received } : {}),
         };
       })
-      .sort((a, b) => a.productName.localeCompare(b.productName)),
+      .sort(
+        (a, b) => Number(a.extra) - Number(b.extra) || a.productName.localeCompare(b.productName),
+      ),
     items,
     summary:
       type === 'OUT'

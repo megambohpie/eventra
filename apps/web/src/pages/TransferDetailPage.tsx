@@ -5,6 +5,7 @@ import { cancelTransfer, getTransfer, getTransferItemPhoto } from '@eventra/api-
 import { api } from '@/api';
 import { useAuth } from '@/auth/AuthProvider';
 import { TransferStatusBadge } from '@/components/transfers/badges';
+import { TransferHandoverPanel } from '@/components/transfers/TransferHandoverPanel';
 import { TransferModal } from '@/components/transfers/TransferModal';
 import { Badge } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
@@ -119,6 +120,8 @@ export function TransferDetailPage() {
             </dd>
           </div>
         </dl>
+
+        <TransferHandoverPanel transfer={tr} onChanged={reload} />
 
         <h2 className="ev-section-title">{t('transfers.plan')}</h2>
         <div className="ev-table-wrap">

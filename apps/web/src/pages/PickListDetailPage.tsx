@@ -233,40 +233,42 @@ function Detail({ pick, canWrite, canSign, reload }: DetailProps) {
               </tr>
             </thead>
             <tbody>
-              {pick.lines.map((l) => (
-                <tr key={l.productId} className="ev-table__row">
-                  <td>
-                    {l.productName}
-                    {l.unlimited && (
-                      <span className="ev-table__hint ev-table__hint--block">
-                        {t('warehouse.count.badge')}
-                      </span>
-                    )}
-                    {l.areaPool && (
-                      <span className="ev-table__hint ev-table__hint--block">
-                        {t('warehouse.detail.areaBadge')}
-                      </span>
-                    )}
-                  </td>
-                  <td>
-                    {l.areaPool ? `${l.required} m²` : l.required}
-                    {l.spare > 0 && (
-                      <span className="ev-table__hint ev-table__hint--block">
-                        {t('warehouse.detail.spareNote', { count: l.spare })}
-                      </span>
-                    )}
-                  </td>
-                  <td>{l.areaPool ? `${Number(l.picked.toFixed(2))} m²` : l.picked}</td>
-                  <td>{l.areaPool ? `${Number(l.verified.toFixed(2))} m²` : l.verified}</td>
-                  <td className="ev-progress-cell">
-                    <progress
-                      className="progress progress-primary"
-                      value={l.verified}
-                      max={l.required}
-                    />
-                  </td>
-                </tr>
-              ))}
+              {pick.lines
+                .filter((l) => !l.unlimited)
+                .map((l) => (
+                  <tr key={l.productId} className="ev-table__row">
+                    <td>
+                      {l.productName}
+                      {l.unlimited && (
+                        <span className="ev-table__hint ev-table__hint--block">
+                          {t('warehouse.count.badge')}
+                        </span>
+                      )}
+                      {l.areaPool && (
+                        <span className="ev-table__hint ev-table__hint--block">
+                          {t('warehouse.detail.areaBadge')}
+                        </span>
+                      )}
+                    </td>
+                    <td>
+                      {l.areaPool ? `${l.required} m²` : l.required}
+                      {l.spare > 0 && (
+                        <span className="ev-table__hint ev-table__hint--block">
+                          {t('warehouse.detail.spareNote', { count: l.spare })}
+                        </span>
+                      )}
+                    </td>
+                    <td>{l.areaPool ? `${Number(l.picked.toFixed(2))} m²` : l.picked}</td>
+                    <td>{l.areaPool ? `${Number(l.verified.toFixed(2))} m²` : l.verified}</td>
+                    <td className="ev-progress-cell">
+                      <progress
+                        className="progress progress-primary"
+                        value={l.verified}
+                        max={l.required}
+                      />
+                    </td>
+                  </tr>
+                ))}
             </tbody>
           </table>
         </div>

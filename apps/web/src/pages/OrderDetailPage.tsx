@@ -21,6 +21,7 @@ import { ApproveOrderModal } from '@/components/orders/ApproveOrderModal';
 import { CancelOrderModal } from '@/components/orders/CancelOrderModals';
 import { ExtendOrderModal } from '@/components/orders/ExtendOrderModal';
 import { ExtensionHistory } from '@/components/orders/ExtensionHistory';
+import { OrderTransferNotice } from '@/components/transfers/OrderTransferNotice';
 import { OrderTransfersPanel } from '@/components/transfers/OrderTransfersPanel';
 import { OrderStatusBadge } from '@/components/orders/OrderStatusBadge';
 import { PicModal } from '@/components/orders/PicModal';
@@ -110,6 +111,8 @@ export function OrderDetailPage() {
             </Badge>
           )}
         </div>
+
+        <OrderTransferNotice orderId={order.id} />
 
         {order.cancelRequestedAt && s !== 'CANCELLED' && (
           <div role="alert" className="alert alert-warning ev-notice">

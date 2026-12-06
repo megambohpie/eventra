@@ -20,6 +20,7 @@ import { PageCard, PageHeader } from '@/components/ui/PageCard';
 import { Pagination } from '@/components/ui/Pagination';
 import { SearchInput } from '@/components/ui/SearchInput';
 import { SearchSelect } from '@/components/ui/SearchSelect';
+import { TransferFlag } from '@/components/transfers/TransferFlag';
 import { PickListProgressBadge } from '@/components/warehouse/badges';
 import { useResource } from '@/hooks/useResource';
 import { formatDate } from '@/lib/format';
@@ -129,7 +130,10 @@ export function WarehousePage() {
                         {p.number}
                       </Link>
                     </td>
-                    <td>{p.orderNumber}</td>
+                    <td>
+                      {p.orderNumber}
+                      <TransferFlag flags={p.transfer} />
+                    </td>
                     <td>{p.customerName}</td>
                     <td>
                       {formatDate(p.startDate)} – {formatDate(p.endDate)}

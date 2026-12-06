@@ -3,6 +3,7 @@ import {
   CM2_PER_M2,
   TRANSFER_ORDER_STATUSES,
   unitAreaCm2,
+  type OrderTransferFlagsDto,
   type TransferDto,
   type TransferOrderRef,
   type TransferPlanOptionDto,
@@ -401,4 +402,44 @@ export async function planOptions(
     });
   }
   return options.sort((a, b) => a.productName.localeCompare(b.productName));
+}
+
+/** Penanda transfer aktif (bukan batal) per pesanan untuk daftar pesanan/pick list; hanya yang punya transfer. */
+export async function transferFlagsFor(
+  db: Db,
+  orderIds: string[],
+): Promise<Map<string, OrderTransferFlagsDto>> {
+  const flags = new Map<string, OrderTransferFlagsDto>();
+  if (orderIds.length === 0) return flags;
+  const rows = await db.eventTransfer.findMany({
+    where: {
+      status: { not: 'CANCELLED' },
+      OR: [{ fromOrderId: { in: orderIds } }, { toOrderId: { in: orderIds } }],
+    },
+    select: {
+      status: true,
+      fromOrderId: true,
+      toOrderId: true,
+      lines: { select: { quantity: true } },
+    },
+  });
+  const flag = (id: string) => {
+    let f = flags.get(id);
+    if (!f) {
+      f = { incoming: 0, outgoing: 0, pending: false };
+      flags.set(id, f);
+    }
+    return f;
+  };
+  const wanted = new Set(orderIds);
+  for (const tr of rows) {
+    const qty = tr.lines.reduce((n, l) => n + l.quantity, 0);
+    if (wanted.has(tr.toOrderId)) {
+      const f = flag(tr.toOrderId);
+      f.incoming += qty;
+      if (tr.status !== 'RECEIVED') f.pending = true;
+    }
+    if (wanted.has(tr.fromOrderId)) flag(tr.fromOrderId).outgoing += qty;
+  }
+  return flags;
 }

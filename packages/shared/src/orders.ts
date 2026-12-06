@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { phoneSchema } from './master';
 import type { BadgeVariant } from './status';
+import type { TransferStatus } from './transfers';
 
 const optionalText = (max: number) =>
   z
@@ -371,6 +372,8 @@ export interface OrderSummaryDto {
   pricesHidden: boolean;
   holdExpiresAt: string | null;
   createdAt: string;
+  /** Hanya terisi pada daftar pesanan; null bila tidak ada transfer aktif. */
+  transfer?: OrderTransferFlagsDto | null;
 }
 
 export interface OrderDto extends OrderSummaryDto {
@@ -491,6 +494,27 @@ export interface CalendarOrderLineDto {
   kind: 'ASSET' | 'BULK' | 'AREA';
 }
 
+/** Ringkasan transfer aktif pesanan untuk penanda di daftar (barang masuk/keluar dari/ke event lain). */
+export interface OrderTransferFlagsDto {
+  /** Jumlah barang yang datang lewat transfer dari event lain. */
+  incoming: number;
+  /** Jumlah barang yang diserahkan ke event lain. */
+  outgoing: number;
+  /** True bila ada barang masuk yang belum diterima di lokasi. */
+  pending: boolean;
+}
+
+/** Transfer antar-event yang melibatkan pesanan di kalender (selain yang dibatalkan). */
+export interface CalendarTransferDto {
+  number: string;
+  /** IN = pesanan ini menerima barang dari event lain; OUT = menyerahkan barang ke event lain. */
+  direction: 'IN' | 'OUT';
+  /** Nomor pesanan di seberang (asal bila IN, tujuan bila OUT). */
+  orderNumber: string;
+  status: TransferStatus;
+  lines: { productName: string; quantity: number }[];
+}
+
 export interface CalendarOrderDto {
   orderId: string;
   orderNumber: string;
@@ -504,6 +528,8 @@ export interface CalendarOrderDto {
   /** Jumlah aset fisik berQR pada pesanan (paket sudah diuraikan; tanpa barang tak terbatas dan m²). */
   assetCount: number;
   lines: CalendarOrderLineDto[];
+  /** Transfer aktif: tanda pesanan butuh/menyerahkan aset dari/ke event lain. */
+  transfers: CalendarTransferDto[];
 }
 
 export interface CalendarDayDetailDto {

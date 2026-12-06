@@ -7,6 +7,7 @@ import { ORDER_STATUSES, type OrderStatus } from '@eventra/shared';
 import { api } from '@/api';
 import { useAuth } from '@/auth/AuthProvider';
 import { OrderStatusBadge } from '@/components/orders/OrderStatusBadge';
+import { TransferFlag } from '@/components/transfers/TransferFlag';
 import { Icon } from '@/components/ui/Icon';
 import { Loading } from '@/components/ui/Loading';
 import { PageCard, PageHeader } from '@/components/ui/PageCard';
@@ -93,7 +94,10 @@ export function OrdersPage() {
             <tbody>
               {data?.items.map((order) => (
                 <tr key={order.id} className="ev-table__row">
-                  <td>{order.number}</td>
+                  <td>
+                    {order.number}
+                    <TransferFlag flags={order.transfer} />
+                  </td>
                   <td>{order.customerName}</td>
                   <td>{order.customerPhone ?? '-'}</td>
                   <td>

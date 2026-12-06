@@ -8,6 +8,7 @@ import type {
   TransferCreateInput,
   TransferDto,
   TransferHandoverCompleteInput,
+  TransferHandoverCandidateDto,
   TransferHandoverCountInput,
   TransferHandoverScanInput,
   TransferListQuery,
@@ -47,6 +48,10 @@ export const scanTransferHandover = async (
   id: string,
   input: TransferHandoverScanInput,
 ) => (await c.post<Envelope<TransferDto>>(`/transfers/${id}/handover/scan`, input)).data.data;
+/** Daftar checklist cek di asal (aset yang boleh dicentang). */
+export const getTransferHandoverCandidates = async (c: AxiosInstance, id: string) =>
+  (await c.get<Envelope<TransferHandoverCandidateDto[]>>(`/transfers/${id}/handover/candidates`))
+    .data.data;
 export const countTransferHandover = async (
   c: AxiosInstance,
   id: string,

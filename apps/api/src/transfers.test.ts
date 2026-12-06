@@ -319,10 +319,9 @@ describe('Fase 10 — cek di lokasi asal', () => {
     expect(await db.asset.count({ where: { status: 'AVAILABLE' } })).toBe(20);
     expect(await db.pickListItem.count({ where: { status: 'TRANSFERRED' } })).toBe(20);
 
-    // Retur A: semua barang sudah dialihkan → selesai tanpa selisih.
+    // Retur A: semua barang sudah dialihkan → pick list asal selesai otomatis saat cek asal dikunci, tanpa selisih.
     const pick = await pickOf(a.id);
-    const ret = await returnComplete(c, pick.id);
-    expect(ret.status).toBe(200);
+    expect((await returnComplete(c, pick.id)).status).toBe(409);
     expect((await db.order.findUniqueOrThrow({ where: { id: a.id } })).status).toBe('COMPLETED');
     expect((await db.pickList.findUniqueOrThrow({ where: { id: pick.id } })).status).toBe(
       'RETURNED',
@@ -628,8 +627,10 @@ describe('Fase 10 — terima di lokasi tujuan', () => {
     expect(payload.items.filter((i) => i.transfer?.direction === 'IN')).toHaveLength(3);
     expect(payload.items.find((i) => i.transfer)?.note).toContain('Diterima dari');
 
-    // Retur A: semua dialihkan; dokumen RETURN menyebut transfer dan tidak ada selisih.
-    expect((await returnComplete(c, aPick.id)).status).toBe(200);
+    // Retur A: semua dialihkan → selesai otomatis saat cek asal; dokumen RETURN menyebut transfer dan tidak ada selisih.
+    expect((await db.pickList.findUniqueOrThrow({ where: { id: aPick.id } })).status).toBe(
+      'RETURNED',
+    );
     const ret = await db.handoverDocument.findFirstOrThrow({
       where: { pickListId: aPick.id, type: 'RETURN' },
     });
@@ -862,5 +863,66 @@ describe('Fase 10 — terima di lokasi tujuan', () => {
       },
     });
     expect((await receiveScan(c, t.id, body, field)).status).toBe(200);
+  });
+});
+
+// ---------- Checklist aset sebagai pengganti scan (transfer) ----------
+
+describe('Fase 10 — checklist aset pada cek asal dan terima tujuan', () => {
+  beforeEach(resetDb);
+  afterAll(() => db.$disconnect());
+
+  it('gudang mencentang aset (assetId) di asal dan tujuan tanpa scan QR', async () => {
+    const c = await setup();
+    const { product, assets } = await seedProduct('Videotron', 10);
+    const a = await order(c, [{ productId: product.id, quantity: 3 }], '2027-03-01', '2027-03-06');
+    const b = await order(c, [{ productId: product.id, quantity: 5 }], '2027-03-07', '2027-03-09');
+    const mine = assets.slice(0, 3);
+    await dispatchOrder(c, a, mine);
+    const t = await plan(c, a, b, [{ productId: product.id, quantity: 3 }]);
+
+    const list = await request(c.app)
+      .get(`${V1}/transfers/${t.id}/handover/candidates`)
+      .set(auth(c.warehouse));
+    expect(list.status).toBe(200);
+    const candidates = data<{ assetId: string; code: string }[]>(list);
+    expect(candidates.map((x) => x.assetId).sort()).toEqual(mine.map((x) => x.id).sort());
+
+    // Id aset dan token QR tidak boleh dikirim bersamaan.
+    const both = await handoverScan(c, t.id, {
+      assetId: mine[0]?.id,
+      qrToken: mine[0]?.qrToken,
+      condition: 'GOOD',
+    });
+    expect(both.status).toBe(400);
+
+    for (const asset of mine) {
+      const res = await handoverScan(c, t.id, { assetId: asset.id, condition: 'GOOD' });
+      expect(res.status).toBe(200);
+    }
+    // Aset yang sudah diserahkan tidak muncul lagi dan tidak bisa dicentang ulang.
+    const after = await request(c.app)
+      .get(`${V1}/transfers/${t.id}/handover/candidates`)
+      .set(auth(c.warehouse));
+    expect(data<unknown[]>(after)).toHaveLength(0);
+    const again = await handoverScan(c, t.id, { assetId: mine[0]?.id, condition: 'GOOD' });
+    expect(again.status).toBe(409);
+    // Aset di luar pesanan asal ditolak.
+    const outsider = await handoverScan(c, t.id, { assetId: assets[5]?.id, condition: 'GOOD' });
+    expect(outsider.status).toBe(409);
+
+    expect((await handoverComplete(c, t.id)).status).toBe(200);
+    const events = await db.scanEvent.findMany({ where: { action: 'TRANSFER_OUT', result: 'OK' } });
+    expect(events).toHaveLength(3);
+    expect(events.every((e) => e.method === 'MANUAL')).toBe(true);
+
+    // Terima di tujuan lewat checklist juga.
+    for (const asset of mine) {
+      const res = await receiveScan(c, t.id, { assetId: asset.id, condition: 'GOOD' });
+      expect(res.status).toBe(200);
+    }
+    const done = await receiveComplete(c, t.id);
+    expect(done.status).toBe(200);
+    expect(data<TransferDto>(done).status).toBe('RECEIVED');
   });
 });

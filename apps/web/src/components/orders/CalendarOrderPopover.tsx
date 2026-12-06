@@ -93,6 +93,38 @@ export function CalendarOrderPopover({ order, anchor, hue }: CalendarOrderPopove
           </ul>
         )}
       </div>
+      {order.transfers.length > 0 && (
+        <div className="ev-calendar__pop-tf">
+          {(['IN', 'OUT'] as const).map((dir) => {
+            const rows = order.transfers.filter((x) => x.direction === dir);
+            if (rows.length === 0) return null;
+            return (
+              <div key={dir}>
+                <div className="ev-calendar__pop-tf-title">
+                  {t(
+                    dir === 'IN'
+                      ? 'calendar.transfer.popIncoming'
+                      : 'calendar.transfer.popOutgoing',
+                  )}
+                </div>
+                {rows.map((tr) => (
+                  <div key={`${tr.number}|${dir}`} className="ev-calendar__pop-line">
+                    <span className="min-w-0 break-words">
+                      {tr.lines.map((l) => `${l.productName} × ${l.quantity}`).join(', ')} ·{' '}
+                      {t(dir === 'IN' ? 'calendar.transfer.from' : 'calendar.transfer.to', {
+                        order: tr.orderNumber,
+                      })}
+                    </span>
+                    <span className="shrink-0 font-semibold">
+                      {tr.number} · {t(`transfers.statuses.${tr.status}`)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }

@@ -1,15 +1,12 @@
 import { useRef, useState, type ReactNode } from 'react';
 import { mdiAlertCircleOutline, mdiImageOutline, mdiPrinter } from '@mdi/js';
 import { useTranslation } from 'react-i18next';
-import { getAssetLabelsPdf } from '@eventra/api-client';
-import { MAX_LABELS, type AssetCondition, type AssetStatus } from '@eventra/shared';
-import { api } from '@/api';
+import { type AssetCondition, type AssetStatus } from '@eventra/shared';
 import { AssetDetailDialog } from '@/components/assets/AssetDetailDialog';
+import { LabelPrintDialog, type LabelAsset } from '@/components/assets/LabelPrintDialog';
 import { AssetStatusBadge, ConditionBadge } from '@/components/assets/badges';
 import { Button } from '@/components/ui/Button';
 import { Icon } from '@/components/ui/Icon';
-import { downloadBlob, timestampedFilename } from '@/lib/download';
-import { notify } from '@/lib/notifications';
 
 /** Baris unit aset yang ditampilkan; cukup bagian yang dipakai tabel (bukan seluruh AssetDto). */
 export interface AssetUnitRow {
@@ -44,6 +41,7 @@ export function AssetUnitTable({
 }: AssetUnitTableProps) {
   const { t } = useTranslation();
   const [selected, setSelected] = useState<string[]>([]);
+  const [printing, setPrinting] = useState<LabelAsset[] | null>(null);
   const [detail, setDetail] = useState<{ id: string; code: string } | null>(null);
   const ids = assets.map((a) => a.id);
   const all = ids.length > 0 && ids.every((id) => selected.includes(id));
@@ -69,31 +67,22 @@ export function AssetUnitTable({
     lastIndex.current = index;
   };
 
-  const printLabels = async () => {
-    if (selected.length > MAX_LABELS) {
-      notify('error', t('assets.maxLabels', { max: MAX_LABELS }));
-      return;
-    }
-    try {
-      downloadBlob(
-        await getAssetLabelsPdf(api, selected),
-        timestampedFilename('eventra-qr-labels', 'pdf'),
-      );
-      notify('success', t('assets.labelsDownloaded'));
-    } catch {
-      /* error sudah tampil sebagai notifikasi */
-    }
-  };
-
   return (
     <>
+      <LabelPrintDialog assets={printing} baseName="label-qr" onClose={() => setPrinting(null)} />
       <div className="ev-batchdrawer__bar">
         <Button
           size="sm"
           variant="secondary"
           icon={mdiPrinter}
           disabled={selected.length === 0}
-          onClick={printLabels}
+          onClick={() =>
+            setPrinting(
+              assets
+                .filter((a) => selected.includes(a.id))
+                .map((a) => ({ id: a.id, code: a.code })),
+            )
+          }
         >
           {t('assets.printLabels', { count: selected.length })}
         </Button>

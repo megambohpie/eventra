@@ -54,7 +54,7 @@ function CountRow({ line, pickId, mode, onChanged }: RowProps) {
           </span>
         )}
       </td>
-      <td>{line.required}</td>
+      <td>{line.extra ? '-' : line.required}</td>
       <td>
         {mode === 'OUT' ? (
           <input

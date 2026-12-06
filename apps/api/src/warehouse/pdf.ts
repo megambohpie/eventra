@@ -150,7 +150,9 @@ export async function buildHandoverPdf(input: HandoverPdfInput): Promise<Buffer>
   // Ringkasan kebutuhan
   doc.font('Helvetica-Bold').fontSize(10.5).text('Ringkasan barang', MARGIN, doc.y);
   doc.font('Helvetica').fontSize(9.5);
-  for (const l of payload.lines) {
+  const mainLines = payload.lines.filter((l) => !l.extra);
+  const extraLines = payload.lines.filter((l) => l.extra);
+  for (const l of mainLines) {
     doc.text(`• ${l.quantity} × ${l.productName}`, MARGIN + 6, doc.y);
   }
   // Kelompok "per meter": luas dipesan vs luas kabinet yang benar-benar disiapkan.
@@ -160,6 +162,15 @@ export async function buildHandoverPdf(input: HandoverPdfInput): Promise<Buffer>
       MARGIN + 6,
       doc.y,
     );
+  }
+  // Aksesori tambahan (include) ditulis terpisah di bawah barang utama.
+  if (extraLines.length > 0) {
+    doc.moveDown(0.3);
+    doc.font('Helvetica-Bold').text('Aksesori tambahan (include)', MARGIN, doc.y);
+    doc.font('Helvetica');
+    for (const l of extraLines) {
+      doc.text(`• ${l.productName}`, MARGIN + 6, doc.y);
+    }
   }
   const s = payload.summary;
   doc.moveDown(0.3);
@@ -220,7 +231,18 @@ export async function buildHandoverPdf(input: HandoverPdfInput): Promise<Buffer>
   };
   drawHeader();
   const assetWidths = cols.map((c) => c.w);
+  const firstExtra = payload.items.findIndex((i) => i.extra);
+  const hasMainItems = payload.items.some((i) => !i.extra);
   payload.items.forEach((item, index) => {
+    if (index === firstExtra && hasMainItems) {
+      if (doc.y + 40 > PAGE_H - MARGIN - 20) {
+        doc.addPage();
+        drawHeader();
+      }
+      doc.font('Helvetica-Bold').fontSize(9).fillColor('#000000');
+      doc.text('Aksesori tambahan (include)', MARGIN + 2, doc.y + 3);
+      doc.moveDown(0.3);
+    }
     const cells = [
       String(index + 1),
       item.assetCode,
@@ -274,15 +296,16 @@ export async function buildHandoverPdf(input: HandoverPdfInput): Promise<Buffer>
     });
     doc.y = headY + 18;
     for (const line of counted) {
+      const need = line.extra ? '-' : String(line.required);
       const cells = isReturn
         ? [
             line.productName,
-            String(line.required),
+            need,
             String(line.packed),
             line.returned === null ? '-' : String(line.returned),
             line.lost === null ? '-' : String(line.lost),
           ]
-        : [line.productName, String(line.required), String(line.packed)];
+        : [line.productName, need, String(line.packed)];
       doc
         .font('Helvetica')
         .fontSize(8.5)

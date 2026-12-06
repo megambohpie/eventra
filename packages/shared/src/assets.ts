@@ -353,6 +353,8 @@ export interface ReceiptDto {
   items: ReceiptItemDto[];
   /** Id aset yang dihasilkan (hanya pada detail, setelah RECEIVED). */
   assetIds?: string[];
+  /** Kode aset, sejajar dengan `assetIds` (urut kode), untuk penamaan berkas label. */
+  assetCodes?: string[];
   createdAt: string;
 }
 

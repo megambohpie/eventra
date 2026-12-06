@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { CalendarOrderDto } from '@eventra/shared';
-import { monthRange, monthWeeks, weekBars } from './calendar';
+import { monthRange, monthWeeks, transferTotals, weekBars } from './calendar';
 
 const order = (id: string, startDate: string, endDate: string): CalendarOrderDto => ({
   orderId: id,
@@ -13,6 +13,7 @@ const order = (id: string, startDate: string, endDate: string): CalendarOrderDto
   endDate,
   assetCount: 0,
   lines: [],
+  transfers: [],
 });
 
 describe('kalender', () => {
@@ -79,5 +80,40 @@ describe('warna pelanggan', () => {
     // Urutan menurut pesanan pertama: sartono (16), hartono (20), budi (26).
     expect(tones.get('sartono')?.hue).toBe(0);
     expect(tones.get('hartono')?.hue).toBe(138);
+  });
+});
+
+describe('penanda transfer', () => {
+  it('menjumlah barang transfer masuk/keluar dan menandai yang belum diterima', () => {
+    const o = order('1', '2026-12-25', '2026-12-26');
+    o.transfers = [
+      {
+        number: 'TRF-3',
+        direction: 'IN',
+        orderNumber: 'ORD-13',
+        status: 'IN_TRANSIT',
+        lines: [{ productName: 'A', quantity: 2 }],
+      },
+      {
+        number: 'TRF-4',
+        direction: 'IN',
+        orderNumber: 'ORD-14',
+        status: 'RECEIVED',
+        lines: [{ productName: 'A', quantity: 2 }],
+      },
+      {
+        number: 'TRF-5',
+        direction: 'OUT',
+        orderNumber: 'ORD-16',
+        status: 'PLANNED',
+        lines: [{ productName: 'B', quantity: 1 }],
+      },
+    ];
+    expect(transferTotals(o)).toEqual({ incoming: 4, outgoing: 1, incomingPending: true });
+    expect(transferTotals(order('2', '2026-12-25', '2026-12-26'))).toEqual({
+      incoming: 0,
+      outgoing: 0,
+      incomingPending: false,
+    });
   });
 });

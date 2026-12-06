@@ -6,6 +6,7 @@ import {
   countTransferHandover,
   countTransferReceive,
   getTransfer,
+  getTransferHandoverCandidates,
   scanTransferHandover,
   scanTransferReceive,
   uploadTransferItemPhoto,
@@ -14,12 +15,14 @@ import {
   ASSET_CONDITIONS,
   TRANSFER_STATUS_BADGE,
   type AssetCondition,
+  type TransferHandoverCandidateDto,
   type TransferDto,
   type TransferItemDto,
   type TransferLineDto,
 } from '@eventra/shared';
 import { api } from '@/api';
 import { useAuth } from '@/auth/AuthProvider';
+import { AssetChecklist } from '@/components/AssetChecklist';
 import { Badge } from '@/components/Badge';
 import { Button } from '@/components/Button';
 import { PhotoSlot } from '@/components/PhotoSlot';
@@ -135,6 +138,9 @@ export function TransferPage() {
   const { can } = useAuth();
   const { data, error, loading, reload, setData } = useAsync(() => getTransfer(api, id), id);
   const [mode, setMode] = useState<'HANDOVER' | 'RECEIVE' | null>(null);
+  // Checklist = alternatif scan di lapangan (scan khusus untuk pengeluaran dari gudang).
+  const [checklist, setChecklist] = useState<'HANDOVER' | 'RECEIVE' | null>(null);
+  const [candidates, setCandidates] = useState<TransferHandoverCandidateDto[] | null>(null);
   const [condition, setCondition] = useState<AssetCondition>('GOOD');
   const [note, setNote] = useState('');
 
@@ -157,6 +163,24 @@ export function TransferPage() {
     }
     setData(await scanTransferHandover(api, tr.id, input));
     return condition === 'DAMAGED' ? 'Diserahkan (rusak)' : 'Diserahkan';
+  };
+
+  const openChecklist = async (which: 'HANDOVER' | 'RECEIVE') => {
+    setChecklist(which);
+    if (which === 'HANDOVER') {
+      setCandidates(null);
+      setCandidates(await getTransferHandoverCandidates(api, tr.id));
+    }
+  };
+
+  /** Satu aset dari checklist: memakai endpoint yang sama dengan scan, lewat id aset. */
+  const confirmChecklistAsset = async (assetId: string) => {
+    const input = { assetId, condition, note: note.trim() || undefined };
+    setData(
+      checklist === 'RECEIVE'
+        ? await scanTransferReceive(api, tr.id, input)
+        : await scanTransferHandover(api, tr.id, input),
+    );
   };
 
   const finishHandover = async () => {
@@ -254,9 +278,18 @@ export function TransferPage() {
           </Muted>
           {conditionPicker}
           {tr.lines.some((l) => !l.countable) && (
-            <Button className="ev-btn--block" onClick={() => setMode('HANDOVER')}>
-              Scan barang diserahkan
-            </Button>
+            <>
+              <Button className="ev-btn--block" onClick={() => setMode('HANDOVER')}>
+                Scan barang diserahkan
+              </Button>
+              <Button
+                className="ev-btn--block"
+                variant="outline"
+                onClick={() => openChecklist('HANDOVER')}
+              >
+                Checklist aset
+              </Button>
+            </>
           )}
           {tr.lines
             .filter((l) => l.countable)
@@ -319,9 +352,18 @@ export function TransferPage() {
           </Muted>
           {conditionPicker}
           {pending.some((i) => i.assetId) && (
-            <Button className="ev-btn--block" onClick={() => setMode('RECEIVE')}>
-              Scan & terima barang
-            </Button>
+            <>
+              <Button className="ev-btn--block" onClick={() => setMode('RECEIVE')}>
+                Scan & terima barang
+              </Button>
+              <Button
+                className="ev-btn--block"
+                variant="outline"
+                onClick={() => openChecklist('RECEIVE')}
+              >
+                Checklist aset diterima
+              </Button>
+            </>
           )}
           {tr.lines
             .filter((l) => l.countable)
@@ -359,6 +401,40 @@ export function TransferPage() {
         </Card>
       )}
       {tr.status === 'CANCELLED' && <Muted>Transfer dibatalkan: {tr.cancelReason ?? '-'}</Muted>}
+
+      <AssetChecklist
+        key={checklist ?? 'closed'}
+        open={checklist !== null}
+        title={checklist === 'RECEIVE' ? 'Checklist aset diterima' : 'Checklist aset diserahkan'}
+        hint={`Centang aset yang benar-benar ada. Kondisi yang dicatat: ${CONDITION_LABEL[condition]}. Aset rusak sebaiknya dikonfirmasi terpisah dengan kondisi "Rusak".`}
+        loading={checklist === 'HANDOVER' && candidates === null}
+        items={
+          checklist === 'RECEIVE'
+            ? pending.flatMap((i) =>
+                i.assetId && i.assetCode
+                  ? [
+                      {
+                        id: i.assetId,
+                        code: i.assetCode,
+                        detail: `${i.productName} · asal ${i.conditionOut ? CONDITION_LABEL[i.conditionOut] : '-'}`,
+                      },
+                    ]
+                  : [],
+              )
+            : candidates === null
+              ? null
+              : candidates.map((c) => ({
+                  id: c.assetId,
+                  code: c.code,
+                  detail: `${c.productName} · ${CONDITION_LABEL[c.condition]}`,
+                }))
+        }
+        onConfirm={confirmChecklistAsset}
+        onClose={() => {
+          setChecklist(null);
+          setCandidates(null);
+        }}
+      />
 
       <Scanner
         open={mode !== null}
