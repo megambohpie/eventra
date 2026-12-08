@@ -953,4 +953,38 @@ describe('Fase 03 — paket, ketersediaan, pesanan', () => {
       }),
     ]);
   });
+
+  it('daftar per kelompok: belum disiapkan diurutkan dari tanggal terdekat', async () => {
+    const { app } = createTestApp();
+    const admin = await loginAs(app, 'ADMIN');
+    const speaker = await seedProduct('Speaker', 10);
+    const customer = await seedCustomer();
+    const make = (start: string) =>
+      quotedOrder(app, admin, customer.id, [{ productId: speaker.id, quantity: 1 }], start, start);
+    const later = await make('2030-12-20');
+    const sooner = await make('2030-12-05');
+    const draft = await make('2030-12-10');
+    expect((await confirm(app, admin, later)).status).toBe(200);
+    expect((await confirm(app, admin, sooner)).status).toBe(200);
+
+    const list = async (tab: string) => {
+      const res = await request(app).get(`${V1}/orders?tab=${tab}`).set(auth(admin));
+      expect(res.status).toBe(200);
+      return (res.body as { data: { items: OrderDto[] } }).data.items;
+    };
+    const toPrepare = await list('TO_PREPARE');
+    expect(toPrepare.map((o) => o.id)).toEqual([sooner, later]);
+    expect(toPrepare[0]?.prepStage).toBe('NOT_STARTED');
+    expect(await list('READY')).toEqual([]);
+    expect((await list('UNAPPROVED')).map((o) => o.id)).toEqual([draft]);
+
+    const counts = await request(app).get(`${V1}/orders/tab-counts`).set(auth(admin));
+    expect((counts.body as { data: unknown }).data).toEqual({
+      TO_PREPARE: 2,
+      READY: 0,
+      UNAPPROVED: 1,
+      OUT: 0,
+      DONE: 0,
+    });
+  });
 });

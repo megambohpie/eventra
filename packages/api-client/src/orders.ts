@@ -18,6 +18,7 @@ import type {
   OrderDto,
   OrderInput,
   OrderListQuery,
+  OrderListTabCounts,
   InvoiceDto,
   OrderCancelInput,
   OrderNoteInput,
@@ -48,6 +49,8 @@ export const getAvailabilityCalendar = async (
 
 export const listOrders = async (c: AxiosInstance, params: OrderListQuery = {}) =>
   (await c.get<Envelope<Page<OrderSummaryDto>>>('/orders', { params })).data.data;
+export const getOrderTabCounts = async (c: AxiosInstance) =>
+  (await c.get<Envelope<OrderListTabCounts>>('/orders/tab-counts')).data.data;
 export const getOrder = async (c: AxiosInstance, id: string) =>
   (await c.get<Envelope<OrderDto>>(`/orders/${id}`)).data.data;
 export const createOrder = async (c: AxiosInstance, input: OrderInput) =>

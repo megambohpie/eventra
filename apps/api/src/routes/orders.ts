@@ -6,6 +6,12 @@ import {
   CANCELLABLE_ORDER_STATUSES,
   DEFAULT_HOLD_MINUTES,
   INTERNAL_ONLY_PIC_ROLES,
+  ORDER_LIST_TABS,
+  PICKABLE_ORDER_STATUSES,
+  pickPrepStage,
+  type OrderListTab,
+  type OrderListTabCounts,
+  type PickPrepStage,
   SINGLE_PIC_ROLES,
   WAREHOUSE_PIC_USER_ROLES,
   calendarDayQuerySchema,
@@ -47,7 +53,12 @@ import {
   releaseAllocations,
   type PlanComponent,
 } from '../orders/availability';
-import { cancelPickList, lockOrderPickLists } from '../warehouse/service';
+import {
+  cancelPickList,
+  lockOrderPickLists,
+  summaryInclude,
+  toSummaryDto as toPickSummaryDto,
+} from '../warehouse/service';
 import {
   closeInvoicesForCancellation,
   issueInvoiceForOrder,
@@ -168,9 +179,54 @@ export function ordersRouter(db: PrismaClient): Router {
 
   // ---------- Daftar & detail ----------
 
+  const tabWhere = (tab: OrderListTab): Prisma.OrderWhereInput => {
+    const pickable: Prisma.OrderWhereInput = { status: { in: [...PICKABLE_ORDER_STATUSES] } };
+    switch (tab) {
+      case 'TO_PREPARE':
+        return { ...pickable, pickLists: { none: { status: 'VERIFIED' } } };
+      case 'READY':
+        return { ...pickable, pickLists: { some: { status: 'VERIFIED' } } };
+      case 'UNAPPROVED':
+        return { status: { in: ['DRAFT', 'PENDING_REVIEW', 'QUOTED', 'AWAITING_PAYMENT'] } };
+      case 'OUT':
+        return { status: { in: ['IN_PROGRESS', 'ISSUE'] } };
+      case 'DONE':
+        return { status: { in: ['COMPLETED', 'REJECTED', 'CANCELLED', 'EXPIRED'] } };
+    }
+  };
+
+  const tabOrderBy = (tab?: OrderListTab): Prisma.OrderOrderByWithRelationInput[] => {
+    if (!tab || tab === 'DONE') return [{ startDate: 'desc' }, { createdAt: 'desc' }];
+    // Barang di luar: yang paling dekat harus kembali di atas.
+    if (tab === 'OUT') return [{ endDate: 'asc' }, { number: 'asc' }];
+    return [{ startDate: 'asc' }, { number: 'asc' }];
+  };
+
+  /** Tahap persiapan gudang per pesanan; hanya pesanan yang barangnya belum keluar. */
+  async function prepStagesFor(rows: { id: string; status: OrderStatus }[]) {
+    const ids = rows.filter((r) => PICKABLE_ORDER_STATUSES.includes(r.status)).map((r) => r.id);
+    const picks = await db.pickList.findMany({
+      where: { orderId: { in: ids }, status: { not: 'CANCELLED' } },
+      include: summaryInclude,
+    });
+    const stages = new Map<string, PickPrepStage | null>(ids.map((id) => [id, 'NOT_STARTED']));
+    for (const p of picks) stages.set(p.orderId, pickPrepStage(toPickSummaryDto(p)));
+    return stages;
+  }
+
+  router.get('/orders/tab-counts', requireCapability('order.read'), async (_req, res) => {
+    const entries = await Promise.all(
+      ORDER_LIST_TABS.map(
+        async (tab) => [tab, await db.order.count({ where: tabWhere(tab) })] as const,
+      ),
+    );
+    res.json({ data: Object.fromEntries(entries) as OrderListTabCounts });
+  });
+
   router.get('/orders', requireCapability('order.read'), async (req, res) => {
     const q = orderListQuerySchema.parse(req.query);
     const and: Prisma.OrderWhereInput[] = [];
+    if (q.tab) and.push(tabWhere(q.tab));
     if (q.status) and.push({ status: q.status });
     if (q.customerId) and.push({ customerId: q.customerId });
     if (q.from) and.push({ endDate: { gte: dateOnlyToDate(q.from) } });
@@ -189,7 +245,7 @@ export function ordersRouter(db: PrismaClient): Router {
       db.order.findMany({
         where,
         include: { customer: { select: { name: true, phone: true } } },
-        orderBy: [{ startDate: 'desc' }, { createdAt: 'desc' }],
+        orderBy: tabOrderBy(q.tab),
         skip: (q.page - 1) * q.pageSize,
         take: q.pageSize,
       }),
@@ -199,10 +255,12 @@ export function ordersRouter(db: PrismaClient): Router {
       db,
       rows.map((r) => r.id),
     );
+    const stages = await prepStagesFor(rows);
     const data: Page<OrderSummaryDto> = {
       items: rows.map((r) => ({
         ...toSummaryDto(r, canSeePrices(req)),
         transfer: flags.get(r.id) ?? null,
+        prepStage: stages.get(r.id) ?? null,
       })),
       total,
       page: q.page,

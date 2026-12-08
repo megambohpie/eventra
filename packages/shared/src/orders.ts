@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { phoneSchema } from './master';
 import type { BadgeVariant } from './status';
 import type { TransferStatus } from './transfers';
+import type { PickPrepStage } from './warehouse';
 
 const optionalText = (max: number) =>
   z
@@ -274,7 +275,17 @@ export const orderInputSchema = z
   });
 export type OrderInput = z.input<typeof orderInputSchema>;
 
+/**
+ * Kelompok daftar pesanan: TO_PREPARE = disetujui tapi belum selesai disiapkan; READY = siap, belum
+ * keluar gudang; UNAPPROVED = belum disetujui; OUT = barang di luar; DONE = selesai/gugur.
+ */
+export const ORDER_LIST_TABS = ['TO_PREPARE', 'READY', 'UNAPPROVED', 'OUT', 'DONE'] as const;
+export type OrderListTab = (typeof ORDER_LIST_TABS)[number];
+export type OrderListTabCounts = Record<OrderListTab, number>;
+
 export const orderListQuerySchema = z.object({
+  /** Kelompok; sekaligus menentukan urutan (tanggal terdekat di atas, kecuali DONE). */
+  tab: z.enum(ORDER_LIST_TABS).optional(),
   q: z.string().trim().max(100).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
@@ -374,6 +385,8 @@ export interface OrderSummaryDto {
   createdAt: string;
   /** Hanya terisi pada daftar pesanan; null bila tidak ada transfer aktif. */
   transfer?: OrderTransferFlagsDto | null;
+  /** Hanya terisi pada daftar pesanan; null bila tidak sedang dalam tahap persiapan gudang. */
+  prepStage?: PickPrepStage | null;
 }
 
 export interface OrderDto extends OrderSummaryDto {
